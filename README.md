@@ -1,171 +1,74 @@
-# 漫游志 CityTrip · 厦门城市环线规划（Web 版）
+# 漫游志 CityTrip
 
-不去赶路，去城里绕一圈。
+厦门全市城市环线规划 Web 应用：选起点、定预算、挑偏好，生成一条能走回原点的小旅行。前端静态托管在 GitHub Pages，高德路线规划与周边地点搜索通过 Cloudflare Worker 代理，密钥不进入前端。
 
-选一个起点、定好想走多久、挑几个偏好关键词，CityTrip 会把厦门岛内的落脚点串成一条能回到原点的环线：先按纯移动时间筛选方案，再给你逐段改交通方式、超预算补救、一键带全部途经点去高德的能力。
+- 线上地址：<https://pastry2005.github.io/citytrip/>
+- 当前版本：v1.1.0 · 2026-12-27 数据更新
 
-> 本仓库是原微信小程序 MVP 的响应式 Web 重写版。**线上站点：<https://pastry2005.github.io/citytrip/>**
-> 微信小程序版本不再维护；旧小程序、旧高德小程序 Key 的停用清单见文末。
+## 功能
 
----
+- 任意起点：当前位置、地图选点、地址搜索、10 个常用起点或 62 个快捷出发点（已去重）。
+- 5 档时间预算：30 / 45 / 60 / 90 / 120 分钟，只算纯移动时间，停留由用户决定。
+- 15 类偏好标签、步行 / 骑行 / 公交接驳混合方案。
+- 路线多方案分批加载（每次 5 条），支持逐段改交通方式、重算用时、超预算提醒与补救建议。
+- 详情页：高德 JS 地图（经 Worker 代理 `_AMapService`）、时间账本、推荐分拆分、一键复制全部途经点带去高德。
+- 口径说明页：推荐分口径、时间口径、数据与安全，全部公开。
 
-## 怎么用
+## 候选点策略（三层）
 
-1. 打开线上站点（手机、平板、电脑浏览器均可）。
-2. 起点：输入任意地址 / 在常用起点里选 / 用当前位置 / 地图选点（真实地址搜索与选点需要高德服务配置，见下）。
-3. 选时间预算（30 / 45 / 60 / 90 / 120 分钟）与偏好标签（6 类），点「生成环线方案」。
-4. 在候选页看 2 列方案（第一条为主推跨列卡片），一次加载 5 条，可继续加载更多。
-5. 进入方案详情：地图、时间账本、分段交通切换、超预算补救、推荐分拆解、落脚点清单、一键复制全部途经点 / 打开高德。
+1. **高德周边真实 POI（主）**：以起点为中心调用 `/v3/place/around`，`types=110000`（风景名胜/公园类），`sortrule=weight`，取 25 条；名称过滤掉学校、培训、公司、公寓等噪声，转成带标签、主题、热度的候选点。
+2. **本地缓存（兜底）**：成功结果按坐标网格缓存到 `localStorage`（12 小时内直接用，7 天内可用，最多 12 条），高德不可用时先回退缓存。
+3. **内置保底骨架（兜底）**：高德失败或结果不足时回退到覆盖厦门全市的 60 个内置候选点（岛内 33 + 岛外 27：集美 6、海沧 4、同安 8、翔安 9）。
 
-**时间口径**：预算只算纯移动（步行 / 骑行 / 公交接驳），不含停留；「推荐分」按 5 个公开维度加权：偏好 35%、热度 25%、时间利用 20%、顺路 10%、行程丰富 10%。页内「口径说明」可查看完整公式。
+> 内置点的“编辑精选指数”是编辑维护的 0–100 样本分，不是实时抓取；高德周边点的热度 = 高德评分 × 20（无评分按 68）。全站统一称“候选点”，不再使用旧称“落脚点”。
 
-### 两种运行状态
+服务范围：厦门全市，`lng 117.87–118.43`，`lat 24.38–24.92`。
 
-| 状态 | 触发条件 | 表现 |
-|---|---|---|
-| **演示模式（默认兜底）** | 未配置高德 Key，或代理暂时连不上 | 路线用「直线距离 × 绕行系数 ÷ 均速」估算；地图为自绘示意曲线；页面明确标注「演示模式」 |
-| **高德模式** | 代理已配置 `AMAP_WEB_KEY` + `AMAP_JS_KEY` + `AMAP_JSCODE` | 路线 / 输入提示 / 逆地理编码走高德 Web 服务 API；地图用高德 JS API 2.0；JS 安全密钥 `jscode` 只在代理端附加，**不下发到前端** |
-
-无论哪种状态，核心闭环（选起点 → 生成方案 → 详情 → 改交通 → 导出 / 复制）都可用。
-
----
-
-## 架构
+## 目录
 
 ```
-GitHub Pages（静态前端：HTML / CSS / ES Modules）
-        │  fetch（仅允许来源白名单 + 路径白名单）
-        ▼
-Cloudflare Worker（高德 API 代理，免费套餐）
-  ├─ GET /api/config          告诉前端：服务是否可用、可公开的 JS API Key
-  ├─ GET /api/amap/v3/...     Web 服务 API：步行 / 骑行 / 公交 / 输入提示 / 逆地理
-  └─ GET /_AMapService/...    高德 JS API 2.0 的 serviceHost 代理，自动附加 jscode
-        │
-        ▼
-restapi.amap.com / webapi.amap.com
+citytrip-web/
+├── index.html
+├── manifest.webmanifest
+├── css/app.css
+├── js/
+│   ├── app.js / router.js / ui.js / view.js / constants.js / config.js
+│   ├── geo.js / engine.js / planner.js / store.js / amap.js / map.js / places.js
+│   ├── data/anchors.js / data/cities/xiamen.js
+│   └── pages/home.js / results.js / detail.js / method.js
+├── worker/
+│   ├── wrangler.toml
+│   └── src/index.js
+└── tests/
+    ├── engine.test.mjs
+    └── serve.mjs
 ```
 
-- 前端仓库与源码里**不写任何高德密钥**；Worker 代码在 `worker/src/index.js`。
-- Worker 只放行 5 个高德接口路径：`/v3/direction/walking`、`/v3/direction/riding`、`/v3/direction/transit/integrated`、`/v3/assistant/inputtips`、`/v3/geocode/regeo`。
-- Worker 端带来源白名单、按 IP 限流（默认 180 次/分钟）、Cache API 缓存（步行/骑行 30 分钟、公交 10 分钟、输入提示 1 天、逆地理 7 天）。
-- 前端不直接访问 `restapi.amap.com`；`js/amap.js` 遇到代理失败或未配置时自动退回演示模式，不会白屏报错。
-
-### 目录
-
-```
-index.html                  SPA 壳（hash 路由：#/、#/results、#/detail/<uid>、#/method/score|time）
-manifest.webmanifest        PWA manifest
-assets/favicon.svg          图标
-css/app.css                 暖纸 / 墨绿 / 珊瑚橙响应式样式
-js/config.js                cityId、version、workerBase（唯一需要按部署改的配置）
-js/constants.js             预算档位、标签、维度权重、交通偏好、功能开关
-js/geo.js                   经纬度 / 距离 / 均速公式
-js/data/cities/xiamen.js    厦门 33 个落脚点、6 个常用起点、服务边界
-js/data/anchors.js          多城市注册表与标签 / 起点汇总
-js/engine.js                候选生成、推荐分、时间账本、超预算补救
-js/amap.js                  高德代理适配层（配置、队列、超时、缓存、解析）
-js/planner.js               方案会话（分批产出、快照恢复、分段改交通、高德 URI）
-js/store.js                 草稿 / pending / 方案快照的浏览器本地存储
-js/map.js                   高德 JS API 2.0 地图与降级 SVG 示意地图
-js/view.js / js/ui.js       ViewModel 与 UI 小工具
-js/pages/*.js               首页 / 候选 / 详情 / 口径说明
-worker/src/index.js         Cloudflare Worker 代理
-worker/wrangler.toml        Worker 配置（名称、来源白名单、限流）
-tests/engine.test.mjs       逻辑回归测试（node --test）
-tests/serve.mjs             本地预览静态服务器
-```
-
----
-
-## 本地运行
-
-需要 Node.js 18+（开发时使用 Node 22）。
+## 本地开发
 
 ```powershell
-cd citytrip-web
-npm start          # 打开 http://localhost:4173/
-npm test           # 6 项逻辑回归测试
+npm test        # 8 项引擎/候选点/路线测试
+npm start       # 本地静态预览 http://127.0.0.1:4173
 ```
 
-在 `js/config.js` 里把 `workerBase` 设为 `http://localhost:8787` 可在本地联调 Worker：
+## Cloudflare Worker
+
+- Worker 名称：`citytrip-amap-proxy`，地址 `https://citytrip-amap-proxy.pastry2005.workers.dev`
+- 部署：在 `worker/` 目录运行 `npx wrangler deploy`
+- 环境变量：`ALLOWED_ORIGINS`（含 `https://pastry2005.github.io,http://localhost:4173,http://127.0.0.1:4173`）、`RATE_LIMIT_PER_MIN=180`
+- Secrets（已配置，不要写入仓库或前端）：`AMAP_WEB_KEY`（高德 Web 服务 Key）、`AMAP_JS_KEY`（高德 Web 端 JS API Key）、`AMAP_JSCODE`（JS API 安全密钥）
+- `/api/amap/*` 白名单 6 条：`walking`、`riding`、`transit/integrated`、`inputtips`、`regeo`、`place/around`
+- `/api/config` 只下发可公开的 JS API Key 与开关状态，不下发 Web 服务 Key 与安全密钥。
+
+### Secrets 配置方式（已完成，供重建时参考）
 
 ```powershell
-cd worker
-npx wrangler@latest dev --local
+# 在 worker/ 目录执行；secrets.json 用完即删，不要提交
+npx wrangler secret bulk secrets.json
 ```
 
----
+`secrets.json` 包含三个键：`AMAP_WEB_KEY`、`AMAP_JS_KEY`、`AMAP_JSCODE`。
 
-## 部署与配置
+## 测试覆盖
 
-### 1）GitHub Pages（前端）
-
-仓库 `Pastry2005/citytrip` → Settings → Pages → Source 选 `main` 分支根目录（`/`）。
-发布后访问：<https://pastry2005.github.io/citytrip/>。
-
-### 2）Cloudflare Worker（高德代理）
-
-已部署的 Worker：`https://citytrip-amap-proxy.pastry2005.workers.dev`（`worker/wrangler.toml` 的 `ALLOWED_ORIGINS` 已包含 `https://pastry2005.github.io`）。
-
-```powershell
-cd worker
-npx wrangler@latest deploy
-```
-
-在高德开放平台创建 3 个凭据（缺一不可，全部放 Worker Secret，不要提交到仓库）：
-
-| Secret 名 | 高德平台类型 | 用途 | 高德控制台配置 |
-|---|---|---|---|
-| `AMAP_WEB_KEY` | **Web 服务** Key | Worker 调用路线 / 输入提示 / 逆地理 | 可设 IP 白名单（不设也能用，只在服务端） |
-| `AMAP_JS_KEY` | **Web 端（JS API）** Key | 浏览器加载高德地图 JS API | **必须配置域名白名单**：`pastry2005.github.io` |
-| `AMAP_JSCODE` | 与 `AMAP_JS_KEY` 配套的**安全密钥 jscode** | Worker 走 `/_AMapService/*` 时自动附加 | 与 JS API Key 同应用 |
-
-写入 Secret：
-
-```powershell
-cd worker
-npx wrangler@latest secret put AMAP_WEB_KEY
-npx wrangler@latest secret put AMAP_JS_KEY
-npx wrangler@latest secret put AMAP_JSCODE
-```
-
-验证：
-
-```powershell
-# 应返回 serviceConfigured/mapConfigured 均为 true（不带任何密钥）
-curl -H "Origin: https://pastry2005.github.io" https://citytrip-amap-proxy.pastry2005.workers.dev/api/config
-```
-
-> **中国大陆访问提醒**：`*.workers.dev` 默认域名在部分大陆网络下会被污染 / TLS 握手失败，此时前端会自动退回演示模式。要稳定使用高德模式，建议给 Worker 绑定一个自有域名：把域名接入 Cloudflare（免费套餐即可），在 `wrangler.toml` 增加 `routes = [{ pattern = "api.你的域名", custom_domain = true }]` 并重新部署，然后同步修改 `js/config.js` 的 `workerBase` 和 Worker 的 `ALLOWED_ORIGINS`（若前端仍走 GitHub Pages，origin 不变）。前端是纯静态页面，绑定域名后只需改这两处、不需要备案。
-
-### 3）更新城市数据
-
-- 改厦门数据：`js/data/cities/xiamen.js`（`anchors` 为落脚点，`startSuggestions` 为常用起点，`serviceBounds` 为岛内边界）。
-- 新增城市：复制 `xiamen.js` 结构，在 `js/data/cities/index.js` 注册，并修改 `js/config.js` 的 `cityId`。
-
----
-
-## 与原微信小程序 MVP 的差异
-
-| 模块 | 小程序 MVP | Web 版 |
-|---|---|---|
-| 运行环境 | 微信小程序 + `amap-wx` | 任意现代浏览器（响应式，同一份代码适配手机与电脑） |
-| 地图 | 小程序 `<map>` 组件 | 高德 JS API 2.0；无 Key 时降级为 SVG 示意地图 |
-| 接口调用 | 小程序 `wx.request` | `fetch` → Cloudflare Worker 代理（密钥不进前端） |
-| 本地存储 | `wx.setStorageSync` | `localStorage` / `sessionStorage`（草稿、pending、方案快照） |
-| 路线引擎 | `utils/engine.js`、`planner.js`、`geo.js` | 逐行移植为 ES Modules，口径、权重、演示公式保持一致 |
-| 页面 | index / results / detail / method | hash 路由 SPA：`#/`、`#/results`、`#/detail/<uid>`、`#/method/score|time` |
-
-原小程序工程仍保留在上一级目录 `漫游志小程序-MVP-v0.4.1` 只读备查；本仓库仅包含 Web 版与 Worker。
-
----
-
-## 上线后可以停用 / 注销的旧资源（仅提醒，不代为操作）
-
-不再维护小程序后，以下旧资源可按需自行处理：
-
-- 高德开放平台里的**旧微信小程序 Key**（旧小程序用的是仅微信小程序服务的 Key；Web 版不复用，待确认 Web 版稳定后可在高德控制台删除/禁用）。
-- 微信公众平台里的 `wx.chooseLocation` 接口申请（审核中/已通过都可撤回或不再使用）。
-- 微信小程序**备案**流程（若尚未完成核验，可停止后续步骤）。
-- 微信小程序账号 `漫游志 CityTrip` 与认证流程（若彻底不做小程序了，可按平台流程注销；注销前确认没有需要保留的代码/数据）。
-- Cloudflare：仅使用 Workers Free 免费套餐，无付款方式、无自动扣费；如将来完全不用 Worker，可在 Cloudflare 控制台删除 `citytrip-amap-proxy`。
+`tests/engine.test.mjs` 共 8 项：厦门数据完整性（60 个锚点、62 个出发点、10 个常用起点）、路线生成与评分、顺路程度、偏好影响、分段改交通与超预算补救、周边 POI 转换（噪声过滤与标签映射）、动态候选生成、三层来源合并。
