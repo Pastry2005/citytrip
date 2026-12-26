@@ -3,8 +3,9 @@
  * 时间与距离先用几何模型生成候选；高德模式由 planner.js 用高德算路结果复核/替换。
  */
 import {
-  START_SUGGESTIONS, ANCHORS, THEMES, FAMILY, projectPoint
+  START_SUGGESTIONS, ANCHORS, THEMES, FAMILY, projectPoint, MODE_LABEL, MODE_LABEL_EN, tagLabel
 } from './data/anchors.js';
+import { L } from './i18n.js';
 import {
   clamp, hashStr, straightKm, legKm, legMinutes, modeAllowed
 } from './geo.js';
@@ -96,7 +97,7 @@ export function routeScoreParts(anchors, legs, family, travel, T, tags, matchedT
   const richScore = Math.round(countBase * 0.7 + themeVariety * 100 * 0.3);
 
   const parts = { pref: prefScore, heat: heatScore, time: timeScore, flow: flowScore, rich: richScore };
-  const score = Math.round(0.35 * prefScore + 0.25 * heatScore + 0.20 * timeScore + 0.10 * flowScore + 0.10 * richScore);
+  const score = Math.round(0.35 * prefScore + 0.25 * heatScore + 0.15 * timeScore + 0.10 * flowScore + 0.10 * richScore);
   return { score, parts };
 }
 
@@ -265,29 +266,49 @@ export function generatePool(startInput, T, tags, pref, candidates) {
     }
   }
 
-  // 标题、描述、唯一 id
+  // 标题、描述、唯一 id（中文与英文同时生成，展示层按语言取用）
   const usedTitles = new Set();
+  const usedTitlesEn = new Set();
   out.forEach((r, i) => {
     r.uid = 'r' + i;
     r.rank = i + 1;
     const themeKeys = Object.keys(THEMES);
-    const th = THEMES[r.theme] || (themeKeys.length ? THEMES[themeKeys[0]] : { name: '城市漫游', scene: '按你的偏好串成一条环线' });
+    const th = THEMES[r.theme] || (themeKeys.length ? THEMES[themeKeys[0]] : { name: '城市漫游', nameEn: 'City Wander', scene: '按你的偏好串成一条环线', sceneEn: 'A loop strung together around your preferences' });
     const variants = {
       walk: ['慢走', '小环线', '轻松走', '街角漫步'],
       bike: ['环线骑行', '骑行小环线', '骑车绕一圈'],
       'transit-walk': ['公交去，走回来', '走到一半，公交回', '公交接驳环线'],
       'bike-walk': ['骑走结合', '骑车去，走回来', '骑行接驳']
     }[r.family];
+    const variantsEn = {
+      walk: ['Slow Walk', 'Little Loop', 'Easy Stroll', 'Corner Wander'],
+      bike: ['Loop Ride', 'Little Bike Loop', 'Ride Around'],
+      'transit-walk': ['Bus There, Walk Back', 'Walk Half, Bus Back', 'Bus-Hop Loop'],
+      'bike-walk': ['Bike & Walk Mix', 'Ride There, Walk Back', 'Bike Hop']
+    }[r.family];
     const vi = hashStr(r.anchorKey + r.family) % variants.length;
-    let title = `${th.name} · ${variants[vi]}`;
+    const thName = th.name;
+    const thNameEn = th.nameEn || th.name;
+    const firstAnchor = r.anchors[0];
+    let title = `${thName} · ${variants[vi]}`;
     if (usedTitles.has(title)) {
       for (const v of variants) {
-        if (!usedTitles.has(`${th.name} · ${v}`)) { title = `${th.name} · ${v}`; break; }
+        if (!usedTitles.has(`${thName} · ${v}`)) { title = `${thName} · ${v}`; break; }
       }
     }
-    if (usedTitles.has(title)) title = `${th.name} · ${r.anchors[0].name}${FAMILY[r.family].short}`;
+    if (usedTitles.has(title)) title = `${thName} · ${firstAnchor.name}${FAMILY[r.family].short}`;
     usedTitles.add(title);
     r.title = title;
+
+    let titleEn = `${thNameEn} · ${variantsEn[vi]}`;
+    if (usedTitlesEn.has(titleEn)) {
+      for (const v of variantsEn) {
+        if (!usedTitlesEn.has(`${thNameEn} · ${v}`)) { titleEn = `${thNameEn} · ${v}`; break; }
+      }
+    }
+    if (usedTitlesEn.has(titleEn)) titleEn = `${thNameEn} · ${firstAnchor.nameEn || firstAnchor.name} ${FAMILY[r.family].shortEn}`;
+    usedTitlesEn.add(titleEn);
+    r.titleEn = titleEn;
 
     const names = r.anchors.slice(0, 2).map(a => a.name).join('、');
     const more = r.anchors.length > 2 ? `等 ${r.anchors.length} 个点` : '';
@@ -296,55 +317,84 @@ export function generatePool(startInput, T, tags, pref, candidates) {
         : r.family === 'transit-walk' ? `一段公交接驳 + 其余步行，经过${names}${more}`
           : `一段骑行接驳 + 其余步行，经过${names}${more}`;
     r.desc = `${famTxt}。${th.scene}。`;
+
+    const namesEn = r.anchors.slice(0, 2).map(a => a.nameEn || a.name).join(', ');
+    const moreEn = r.anchors.length > 2 ? ` and ${r.anchors.length - 2} more` : '';
+    const famTxtEn = r.family === 'walk' ? `All walking, linking ${namesEn}${moreEn}`
+      : r.family === 'bike' ? `All cycling, looping past ${namesEn}${moreEn}`
+        : r.family === 'transit-walk' ? `One bus hop plus walking, via ${namesEn}${moreEn}`
+          : `One bike hop plus walking, via ${namesEn}${moreEn}`;
+    r.descEn = `${famTxtEn}. ${th.sceneEn || th.scene}.`;
   });
 
   return out;
 }
 
-/** 根据起点文本匹配本地精选地点；未命中时返回 fallback 标记 */
+/** 根据起点文本匹配本地精选地点（中英文均可）；未命中时返回 fallback 标记 */
 export function resolveStart(raw) {
-  const norm = s => String(s || '').replace(/\s+/g, '');
+  const norm = s => String(s || '').toLowerCase().replace(/[\s'’`·,，、.。()（）\-]+/g, '');
   const r = norm(raw);
   if (!r) return null;
+  const makeStart = (id, name, nameEn, s, label, labelEn) => {
+    const out = { id, name, nameEn: nameEn || name, lng: s.lng, lat: s.lat };
+    if (label) out.label = label;
+    if (labelEn) out.labelEn = labelEn;
+    return withXY(out);
+  };
   for (const s of START_SUGGESTIONS) {
-    if (norm(s.name) === r || norm(s.label) === r || (s.keys || []).some(k => r.includes(norm(k)))) {
-      return { start: withXY({ id: s.id, name: s.name, lng: s.lng, lat: s.lat }), fallback: false };
+    if (norm(s.name) === r || norm(s.label) === r || norm(s.nameEn) === r || norm(s.labelEn) === r ||
+      (s.keys || []).some(k => r.includes(norm(k)))) {
+      return { start: makeStart(s.id, s.name, s.nameEn || s.name, s, s.label, s.labelEn), fallback: false };
     }
   }
-  const anchorMatches = ANCHORS.filter(a =>
-    norm(a.name) === r || r.includes(norm(a.name)) ||
-    (a.full && (norm(a.full) === r || r.includes(norm(a.full)))));
+  const anchorMatches = ANCHORS.filter(a => {
+    const names = [a.name, a.full, a.nameEn, a.fullEn].filter(Boolean).map(norm);
+    return names.some(n => n === r || r.includes(n));
+  });
   if (anchorMatches.length) {
-    anchorMatches.sort((a, b) => (b.full || b.name).length - (a.full || a.name).length);
+    anchorMatches.sort((a, b) => Math.max((b.full || b.name).length, (b.fullEn || b.nameEn || '').length) - Math.max((a.full || a.name).length, (a.fullEn || a.nameEn || '').length));
     const a = anchorMatches[0];
-    return { start: withXY({ id: a.id, name: a.full || a.name, lng: a.lng, lat: a.lat }), fallback: false };
+    return {
+      start: withXY({
+        id: a.id, name: a.full || a.name, nameEn: a.fullEn || a.nameEn || a.name,
+        label: a.name, labelEn: a.nameEn, lng: a.lng, lat: a.lat
+      }),
+      fallback: false
+    };
   }
   for (const s of START_SUGGESTIONS) {
-    if (norm(s.name).includes(r) || r.includes(norm(s.name))) {
-      return { start: withXY({ id: s.id, name: s.name, lng: s.lng, lat: s.lat }), fallback: false };
+    if (norm(s.name).includes(r) || r.includes(norm(s.name)) || norm(s.nameEn).includes(r) || r.includes(norm(s.nameEn))) {
+      return { start: makeStart(s.id, s.name, s.nameEn || s.name, s, s.label, s.labelEn), fallback: false };
     }
   }
   const base = START_SUGGESTIONS[0];
+  const rawText = String(raw).trim();
   return {
-    start: withXY({ id: 'custom', name: String(raw).trim(), lng: base.lng, lat: base.lat }),
+    start: withXY({ id: 'custom', name: rawText, nameEn: rawText, lng: base.lng, lat: base.lat }),
     fallback: true
   };
 }
 
-/** 演示模式下的本地搜索：只返回常用起点与内置候选点 */
+/** 演示模式下的本地搜索：只返回常用起点与内置候选点（中英文均可搜） */
 export function searchLocalPlaces(keyword, limit = 6) {
-  const q = String(keyword || '').replace(/\s+/g, '');
+  const q = String(keyword || '').toLowerCase().replace(/\s+/g, '');
   if (!q) return [];
   const pool = [];
   START_SUGGESTIONS.forEach(s => {
-    pool.push({ id: 'start-' + s.id, refId: s.id, name: s.label, full: s.name, lng: s.lng, lat: s.lat, kind: 'start' });
+    pool.push({
+      id: 'start-' + s.id, refId: s.id, name: s.label, nameEn: s.labelEn || s.label,
+      full: s.name, fullEn: s.nameEn || s.name, kind: 'start', lng: s.lng, lat: s.lat
+    });
   });
   ANCHORS.forEach(a => {
-    pool.push({ id: 'anchor-' + a.id, refId: a.id, name: a.name, full: a.full || a.name, lng: a.lng, lat: a.lat, kind: 'anchor' });
+    pool.push({
+      id: 'anchor-' + a.id, refId: a.id, name: a.name, nameEn: a.nameEn || a.name,
+      full: a.full || a.name, fullEn: a.fullEn || a.nameEn || a.full || a.name, kind: 'anchor', lng: a.lng, lat: a.lat
+    });
   });
   const seen = new Set();
   return pool.filter(p => {
-    const hay = `${p.name} ${p.full}`;
+    const hay = `${p.name} ${p.full} ${p.nameEn} ${p.fullEn}`.toLowerCase();
     if (!hay.includes(q)) return false;
     const key = p.name + '|' + p.lng.toFixed(4);
     if (seen.has(key)) return false;
@@ -393,13 +443,17 @@ export function getRemedies(d, t) {
       if (save > 0) {
         out.push({
           i, mode: m, save, after: t.travel - save, isRec: m === l.recMode,
-          label: `第 ${i + 1} 段${m === l.recMode ? '改回' : '改成'}`
+          label: ''
         });
       }
     });
   });
-  const labelMap = { walk: '步行', bike: '骑行', transit: '公交' };
-  out.forEach(o => { o.label = `第 ${o.i + 1} 段${o.isRec ? '改回' : '改成'}${labelMap[o.mode]}`; });
+  out.forEach(o => {
+    o.label = L(
+      `第 ${o.i + 1} 段${o.isRec ? '改回' : '改成'}${MODE_LABEL[o.mode]}`,
+      `Leg ${o.i + 1}: ${o.isRec ? 'back to' : 'switch to'} ${MODE_LABEL_EN[o.mode]}`
+    );
+  });
   out.sort((a, b) => (Number(b.after <= d.budget) - Number(a.after <= d.budget)) ||
     (Number(b.isRec) - Number(a.isRec)) || (b.save - a.save));
   const seen = new Set();
@@ -445,6 +499,8 @@ export function recomputeRouteScore(d, params) {
   const sp = routeScoreParts(d.anchors, d.legs, d.family, t.travel, d.budget, params.tags, d.matchedTags);
   d.score = sp.score;
   d.scoreParts = sp.parts;
-  d.adjusted = d.legs.some(l => l.mode !== l.recMode);
+  d.adjusted = d.legs.some(l => l.mode !== r_legModeRec(l));
   return { t, sp };
 }
+
+function r_legModeRec(l) { return l.recMode; }
