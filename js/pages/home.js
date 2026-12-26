@@ -33,7 +33,7 @@ export function renderHome(root) {
   let sheetQuery = '';
   let destroyed = false;
 
-  const defaultFeedback = `当前路线库覆盖${CITY.regionLabel}；起终点单程模式暂未开放，先只做回到起点的环线。`;
+  const defaultFeedback = `当前路线库覆盖${CITY.regionLabel}；出发后会优先拉取你周边的真实地点，起终点单程模式暂未开放，先只做回到起点的环线。`;
   let feedbackText = defaultFeedback;
   let feedbackTone = '';
 
@@ -43,9 +43,9 @@ export function renderHome(root) {
       <div class="hero-copy">
         <p class="hero-kicker"><span class="kicker-line"></span>${esc(CITY.eyebrow || CITY.name + ' · CITYTRIP')}</p>
         <h1>不去赶路，<br><em>去城里绕一圈。</em></h1>
-        <p class="hero-lead">选一个起点，定好想走多久，再挑几个想逛的关键词。CityTrip 会把落脚点串成一条能回到原点的环线，告诉你纯走路要多久、哪些地方值得停，还能把全部途经点一次带去高德。</p>
+        <p class="hero-lead">选一个起点，定好想走多久，再挑几个想逛的关键词。CityTrip 会优先拉取你周边的真实地点，再串成一条能回到原点的环线，告诉你纯走路要多久、哪些地方值得停，还能把全部途经点一次带去高德。</p>
         <div class="hero-meta">
-          <span><strong>${CITY.anchorCount}</strong> 个精选落脚点</span>
+          <span><strong>${CITY.anchorCount}</strong> 个内置保底候选点</span>
           <span><strong>${CITY.startOptionCount}</strong> 个快捷出发点</span>
           <span><strong>${BUDGET_OPTIONS.length}</strong> 档时间预算</span>
           <span><strong>${TAGS.length}</strong> 类偏好标签</span>
@@ -80,8 +80,8 @@ export function renderHome(root) {
         <div>
           <strong>${esc(mode.label)}</strong>
           <p>${esc(mode.live
-            ? '每段路线和用时来自高德路线规划；个别分段失败会回退估算并标注。地图密钥放在 Cloudflare 代理里，不出现在网页源码中。'
-            : '还没配置高德路线服务：路线按均速公式估算，地图为示意形状。Worker 和高德 Key 配好后会自动切换为真实算路。')}</p>
+            ? '候选点优先取你周边的真实地点，每段路线和用时来自高德路线规划；个别分段失败会回退估算并标注。'
+            : '还没连上高德服务：候选点先用覆盖厦门全市的内置保底点，路线按均速公式估算，地图为示意形状。')}</p>
         </div>
       </div>
       <a class="status-link" href="#/method/time">看口径 ${icon('arrowRight', 15)}</a>
@@ -186,7 +186,7 @@ export function renderHome(root) {
             <li><span class="feature-no">01</span><div><strong>任意起点环线</strong><p>当前位置、任意地址或地图选点，绕一圈再回来；起终点单程先不做。</p></div></li>
             <li><span class="feature-no">02</span><div><strong>5 档预算 · ${TAGS.length} 类偏好</strong><p>30–120 分钟；${esc(TAGS.join('、'))}。</p></div></li>
             <li><span class="feature-no">03</span><div><strong>分段交通与超预算补救</strong><p>每段都能改步行 / 骑行 / 公交；改慢了标红，并告诉你改哪段能省回来。</p></div></li>
-            <li><span class="feature-no">04</span><div><strong>一键带途经点去高德</strong><p>起点、落脚点、闭环点带经纬度一次复制；高德网页版或 App 都能粘。</p></div></li>
+            <li><span class="feature-no">04</span><div><strong>一键带途经点去高德</strong><p>起点、候选点、闭环点带经纬度一次复制；高德网页版或 App 都能粘。</p></div></li>
           </ul>
         </section>
 
@@ -198,14 +198,14 @@ export function renderHome(root) {
           <a class="method-link" href="#/method/time">
             <div><strong>时间怎么算</strong><small>演示公式、高德用时与停留口径</small></div>${icon('arrowRight', 17)}
           </a>
-          <p class="side-fineprint">${esc(DATA_META.edition)} · 更新于 ${esc(DATA_META.updatedAt)}。热度和精选指数是编辑维护的样本分，不是实时数据。</p>
+          <p class="side-fineprint">${esc(DATA_META.edition)} · 更新于 ${esc(DATA_META.updatedAt)}。内置点的热度和精选指数是编辑维护的样本分，高德周边点使用高德评分；都不是实时数据。</p>
         </section>
       </aside>
     </div>
 
     <footer class="page-foot">
       <span>漫游志 CityTrip · ${esc(DATA_META.edition)}</span>
-      <span>位置只在你主动选择时获取并直接用于路线计算，不会上传到我们的服务器；算路请求会经 Cloudflare 代理发送给高德。</span>
+      <span>位置只在你主动选择时获取并直接用于路线计算，不会上传到我们的服务器；周边搜索与算路请求会经 Cloudflare 代理发送给高德。</span>
     </footer>
   </main>`;
 
@@ -285,9 +285,7 @@ export function renderHome(root) {
     el.input.value = draft.startText;
     el.clear.hidden = !draft.startText;
     updateQuickActive();
-    el.feedback.textContent = '';
-    el.feedback.className = 'field-hint';
-    feedbackTone = '';
+    resetFeedback();
     if (opts.feedback) setFeedback(opts.feedback, opts.tone || '');
     return true;
   }
@@ -384,7 +382,7 @@ export function renderHome(root) {
     }
     const seen = new Set();
     const localItems = engine.searchLocalPlaces(query, 5).map(p => ({
-      name: p.name, display: p.name, sub: p.kind === 'start' ? '常用起点' : '精选地点 · ' + p.full,
+      name: p.name, display: p.name, sub: p.kind === 'start' ? '常用起点' : '内置候选点 · ' + p.full,
       lng: p.lng, lat: p.lat, kind: p.kind === 'start' ? 'start' : 'anchor', id: p.refId
     }));
     const add = item => {
@@ -416,7 +414,7 @@ export function renderHome(root) {
         if (destroyed || seq !== searchSeq) return;
         searching = false;
         searchError = err && err.message === 'AMAP_COOLDOWN'
-          ? '高德地址联想暂时不可用，先用本地精选地点，或直接点「在地图上选点」。'
+          ? '高德地址联想暂时不可用，先用本地候选点，或直接点「在地图上选点」。'
           : '地址联想暂时没有响应，可以换个关键词重试，或直接点「在地图上选点」。';
         renderSuggestPanel();
       }
@@ -512,7 +510,7 @@ export function renderHome(root) {
           <input type="text" id="catalog-search" class="sheet-search" placeholder="搜地点名或标签，比如 沙坡尾、公园" autocomplete="off">
         </div>
         <div class="sheet-list" id="catalog-list">${catalogListHtml('')}</div>
-        <p class="sheet-footnote">常用起点和精选落脚点都能当起点；没列到的地址可以用首页的地址搜索或地图选点。</p>
+        <p class="sheet-footnote">常用起点和内置保底候选点都能当起点；没列到的地址可以用首页的地址搜索或地图选点，出发后会优先拉取你周边的真实地点。</p>
       </div>`, { onClose: () => {} });
     if (!modal) return;
     closeSuggest();
@@ -608,7 +606,7 @@ export function renderHome(root) {
         picked = null;
         confirm.disabled = true;
         if (!inServiceArea({ lng, lat })) {
-          showPickerMessage('超出当前路线库范围', `${CITY.serviceAreaName}内才能生成环线；这个点在海边或岛外，请换${CITY.serviceAreaName}内的位置。`);
+          showPickerMessage('超出当前路线库范围', `${CITY.serviceAreaName}内才能生成环线；这个点不在厦门市范围内，请换一个市内的位置。`);
           return;
         }
         showPickerMessage('正在识别位置…', `坐标 ${lng.toFixed(5)}, ${lat.toFixed(5)}`, 'muted');
@@ -675,7 +673,7 @@ export function renderHome(root) {
       const lat = Number(pos.coords.latitude);
       if (!inServiceArea({ lng, lat })) {
         finish();
-        setFeedback(`当前位置（${lng.toFixed(4)}, ${lat.toFixed(4)}）不在${CITY.serviceAreaName}路线库范围内。当前只覆盖岛内，可以先选一个岛内起点。`, 'warn');
+        setFeedback(`当前位置（${lng.toFixed(4)}, ${lat.toFixed(4)}）不在${CITY.serviceAreaName}范围内。请换一个厦门市内的起点。`, 'warn');
         return;
       }
       let name = '我的当前位置';
