@@ -4,7 +4,7 @@
  * 所有高德请求都经 Cloudflare Worker 代理：
  * - /api/config：前端读取「高德服务是否已配置」和可公开的 JS API Key（Key 保存在 Worker 环境变量里，
  *   不写进公开仓库；真正需要保护的安全密钥 jscode 从不下发到前端）
- * - /api/amap/*：路线规划、输入提示、逆地理编码、周边搜索；Worker 自动附加 Web 服务 Key
+ * - /api/amap/*：路线规划、输入提示、逆地理编码；Worker 自动附加 Web 服务 Key
  * - 地图 JS API 通过 window._AMapSecurityConfig.serviceHost 指向 Worker，由 Worker 附加 jscode
  */
 import { APP_CONFIG } from './config.js';
@@ -12,8 +12,18 @@ import { CITY } from './data/anchors.js';
 
 const REQUEST_TIMEOUT = 10000;
 const FAIL_COOLDOWN = 30000;
-const MAX_CONCURRENT = 3;
-const MIN_REQUEST_INTERVAL = 90;
+const MAX_CONCURRENT = 2;
+const MIN_REQUEST_INTERVAL = 340;
+const QPS_RETRY_DELAYS = [600, 1400];
+
+function isQpsError(err) {
+  const msg = String((err && err.message) || err || '');
+  return /QPS|EXCEEDED_THE_LIMIT|TOO_FREQUENT|DAILY_QUERY_OVER_LIMIT/i.test(msg);
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 let runtime = {
   loaded: false,
@@ -286,8 +296,7 @@ export function parsePathResult(data) {
     distanceKm = meters / 1000;
   }
   if (!isFinite(seconds) || seconds <= 0) {
-    const steps = path.steps || [];
-    seconds = steps.reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
+    seconds = (path.steps || []).reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
   }
   if (!isFinite(distanceKm) || distanceKm <= 0 || !isFinite(seconds) || seconds <= 0) {
     throw new Error('AMAP_BAD_PATH');
@@ -390,14 +399,27 @@ export function getAmapLegRoute(leg, mode) {
     }).then(data => parseTransitResult(data, leg));
   }
 
-  const guarded = task.then(res => {
+  let attempt = 0;
+  const run = () => Promise.resolve().then(task).catch(err => {
+    // 高德个人 Key 的 QPS / 并发配额很紧：遇到超频不立刻回退估算，让出间隔后重试
+    if (isQpsError(err) && attempt < QPS_RETRY_DELAYS.length) {
+      const delay = QPS_RETRY_DELAYS[attempt];
+      attempt += 1;
+      return sleep(delay).then(run);
+    }
+    throw err;
+  });
+
+  const guarded = run().then(res => {
     consecutiveRouteFailures = 0;
     return res;
   }).catch(err => {
     routeCache.delete(cacheKey);
-    consecutiveRouteFailures += 1;
-    if (consecutiveRouteFailures >= 2 || err.message === 'AMAP_TIMEOUT') {
-      routeBlockedUntil = Date.now() + FAIL_COOLDOWN;
+    if (!isQpsError(err)) {
+      consecutiveRouteFailures += 1;
+      if (consecutiveRouteFailures >= 2 || err.message === 'AMAP_TIMEOUT') {
+        routeBlockedUntil = Date.now() + FAIL_COOLDOWN;
+      }
     }
     throw err;
   });
