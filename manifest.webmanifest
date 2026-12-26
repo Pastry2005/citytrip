@@ -1,7 +1,7 @@
 {
   "name": "漫游志 CityTrip",
   "short_name": "CityTrip",
-  "description": "厦门岛内城市环线规划：选起点、定预算、挑偏好，生成能走回原点的小旅行。",
+  "description": "厦门全市城市环线规划：选起点、定预算、挑偏好，优先拉取周边真实地点，生成能走回原点的小旅行。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

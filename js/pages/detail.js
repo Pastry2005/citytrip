@@ -70,7 +70,7 @@ export function renderDetail(root, uid) {
           <div class="map-card-head">
             <div>
               <p class="section-kicker">路线地图</p>
-              <h2>${route.anchors.length} 个落脚点，绕回「${esc(shortName(route.params.start.name))}」</h2>
+              <h2>${route.anchors.length} 个候选点，绕回「${esc(shortName(route.params.start.name))}」</h2>
             </div>
             <span class="map-mode-chip" id="map-mode-chip">加载中</span>
           </div>
@@ -291,7 +291,7 @@ export function renderDetail(root, uid) {
     slot.innerHTML = `
     <div class="card-head-row">
       <div>
-        <p class="section-kicker">落脚点清单</p>
+        <p class="section-kicker">候选点清单</p>
         <h2>这一圈会经过</h2>
       </div>
       <span class="mini-note">${esc(vm.stopCountText)}</span>
