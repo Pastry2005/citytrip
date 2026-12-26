@@ -1,0 +1,9 @@
+node_modules/
+worker/.wrangler/
+.wrangler/
+.edgeone/
+.vercel/
+.env
+.env.*
+*.log
+citytrip-web.zip

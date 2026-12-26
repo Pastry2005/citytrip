@@ -1,0 +1,20 @@
+{
+  "name": "漫游志 CityTrip",
+  "short_name": "CityTrip",
+  "description": "厦门岛内城市环线规划：选起点、定预算、挑偏好，生成能走回原点的小旅行。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4efe4",
+  "theme_color": "#f4efe4",
+  "icons": [
+    {
+      "src": "./assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

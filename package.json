@@ -1,0 +1,11 @@
+{
+  "name": "citytrip-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "漫游志 CityTrip 响应式 Web 版：厦门城市环线规划",
+  "scripts": {
+    "start": "node tests/serve.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
