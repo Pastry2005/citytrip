@@ -1,6 +1,6 @@
 {
   "name": "citytrip-web",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "CityTrip: responsive Xiamen city loop planner / 漫游志 CityTrip 响应式 Web 版：厦门城市环线规划",

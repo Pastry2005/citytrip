@@ -5,7 +5,7 @@
 厦门全市城市环线规划 Web 应用：选起点、定预算、挑偏好，生成一条能走回原点的小旅行。前端静态托管在 GitHub Pages；高德路线规划与周边地点搜索经 Cloudflare Worker 代理，Web 服务 Key 与安全密钥不进入前端（地图所需的公开 JS API Key 由 Worker 下发）。界面支持**中文 / English** 切换（默认中文）。
 
 - 线上地址：<https://pastry2005.github.io/citytrip/>
-- 当前版本：v1.2.1 · 2026-12 数据更新 · 中英双语
+- 当前版本：v1.2.2 · 2026-12 数据更新 · 中英双语
 
 ## 功能
 
@@ -66,7 +66,10 @@ npm start       # 本地静态预览 http://127.0.0.1:4173
 ## Cloudflare Worker
 
 - Worker 名称：`citytrip-amap-proxy`，地址 `https://citytrip-amap-proxy.pastry2005.workers.dev`
-- 部署：在 `worker/` 目录运行 `npx wrangler deploy`
+- Pages 中转入口（主）：`https://citytrip-amap-proxy.pages.dev`，只做无状态转发到 Worker，不保存任何密钥
+- 高可用策略：前端启动时并行探测 Pages 与 Worker 两个公开入口，采用最先可用的一个；运行中某个入口断开会自动切换，全部不可用时才进入演示模式，并会在网络恢复后自动重试
+- Worker 部署：在 `worker/` 目录运行 `npx wrangler deploy`
+- Pages 部署：在 `worker/pages/` 目录运行 `npx wrangler pages deploy . --project-name citytrip-amap-proxy --branch main`
 - 环境变量：`ALLOWED_ORIGINS`（含 `https://pastry2005.github.io,http://localhost:4173,http://127.0.0.1:4173`）、`RATE_LIMIT_PER_MIN=180`
 - Secrets（已配置，不要写入仓库或前端）：`AMAP_WEB_KEY`（高德 Web 服务 Key）、`AMAP_JS_KEY`（高德 Web 端 JS API Key）、`AMAP_JSCODE`（JS API 安全密钥）
 - `/api/amap/*` 白名单 6 条：`walking`、`riding`、`transit/integrated`、`inputtips`、`regeo`、`place/around`
@@ -94,7 +97,7 @@ npx wrangler secret bulk secrets.json
 CityTrip is a citywide loop planner for Xiamen: pick a start, set a time budget and preferences, and get a small outing that loops back to where you began. The frontend is static and hosted on GitHub Pages; AMap routing and nearby-place search go through a Cloudflare Worker, so the Web Service key and security secret never reach the frontend (only the public JS API key needed for the map is delivered by the Worker). The interface is **bilingual Chinese / English**, with Chinese as the default.
 
 - Live: <https://pastry2005.github.io/citytrip/>
-- Version: v1.2.1 · data updated 2026-12 · Chinese & English
+- Version: v1.2.2 · data updated 2026-12 · Chinese & English
 
 ### Features
 
@@ -127,7 +130,10 @@ Service area: all of Xiamen, `lng 117.87–118.43`, `lat 24.38–24.92`.
 ### Cloudflare Worker
 
 - Worker name: `citytrip-amap-proxy`, URL `https://citytrip-amap-proxy.pastry2005.workers.dev`
-- Deploy: run `npx wrangler deploy` inside `worker/`
+- Pages relay entry (primary): `https://citytrip-amap-proxy.pages.dev` — a stateless relay to the Worker that stores no secrets
+- High-availability strategy: on startup the app probes the public Pages and Worker entries in parallel and uses the first healthy one; if the active entry fails mid-session it switches automatically, and it only falls back to demo mode when both fail, retrying after network recovery
+- Worker deploy: run `npx wrangler deploy` inside `worker/`
+- Pages deploy: run `npx wrangler pages deploy . --project-name citytrip-amap-proxy --branch main` inside `worker/pages/`
 - Vars: `ALLOWED_ORIGINS` (includes `https://pastry2005.github.io,http://localhost:4173,http://127.0.0.1:4173`), `RATE_LIMIT_PER_MIN=180`
 - Secrets (already configured — never commit them or put them in the frontend): `AMAP_WEB_KEY` (AMap Web Service key), `AMAP_JS_KEY` (AMap JS API key), `AMAP_JSCODE` (JS API security key)
 - `/api/amap/*` whitelist of 6 routes: `walking`, `riding`, `transit/integrated`, `inputtips`, `regeo`, `place/around`

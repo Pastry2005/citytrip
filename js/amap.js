@@ -1,11 +1,13 @@
 /**
  * 高德服务适配层（Web 版）
  *
- * 所有高德请求都经 Cloudflare Worker 代理：
- * - /api/config：前端读取「高德服务是否已配置」和可公开的 JS API Key（Key 保存在 Worker 环境变量里，
+ * 所有高德请求都经公开代理入口转发；前端并行探测多个入口并选用最先可用的一个：
+ * - Cloudflare Pages 入口（主）：只做无状态转发到 Worker，不保存密钥
+ * - Cloudflare Worker 入口（备）：持有高德密钥并访问高德
+ * - /api/config：前端读取「高德服务是否已配置」和可公开的 JS API Key（Key 保存在代理环境变量里，
  *   不写进公开仓库；真正需要保护的安全密钥 jscode 从不下发到前端）
- * - /api/amap/*：路线规划、输入提示、逆地理编码；Worker 自动附加 Web 服务 Key
- * - 地图 JS API 通过 window._AMapSecurityConfig.serviceHost 指向 Worker，由 Worker 附加 jscode
+ * - /api/amap/*：路线规划、输入提示、逆地理编码；代理自动附加 Web 服务 Key
+ * - 地图 JS API 通过 window._AMapSecurityConfig.serviceHost 指向当前代理，由代理附加 jscode
  */
 import { APP_CONFIG } from './config.js';
 import { L } from './i18n.js';
@@ -26,15 +28,21 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+const DEFAULT_CONFIG_TIMEOUT = 5500;
+const BASE_FAIL_COOLDOWN = 60000;
+
 let runtime = {
   loaded: false,
   workerBase: '',
+  proxyBases: [],
   amapJsKey: '',
   serviceEnabled: false,
   mapEnabled: false,
-  error: ''
+  error: '',
+  attempts: []
 };
 let runtimePromise = null;
+const failedBaseUntil = new Map();
 const routeCache = new Map();
 let routeBlockedUntil = 0;
 let tipsBlockedUntil = 0;
@@ -80,49 +88,133 @@ function withTimeout(promise, ms, timeoutMessage) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+/* ---------- 配置探测：并行探测多个公开代理入口 ---------- */
+function normalizeBase(base) {
+  return String(base || '').trim().replace(/\/+$/, '');
+}
+
+function configuredProxyBases() {
+  const raw = Array.isArray(APP_CONFIG.proxyBases)
+    ? APP_CONFIG.proxyBases
+    : [APP_CONFIG.workerBase];
+  const seen = new Set();
+  return raw.map(normalizeBase).filter(base => {
+    if (!base || base.indexOf('__WORKER_BASE__') !== -1 || seen.has(base)) return false;
+    seen.add(base);
+    return true;
+  });
+}
+
+function errorLabel(err) {
+  if (!err) return 'UNKNOWN';
+  if (err.name === 'AbortError') return 'TIMEOUT';
+  return String(err.message || err);
+}
+
+async function probeProxyBase(base, timeout, outerSignal) {
+  const ctrl = new AbortController();
+  const onOuterAbort = () => ctrl.abort();
+  if (outerSignal) outerSignal.addEventListener('abort', onOuterAbort, { once: true });
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(`${base}/api/config`, { signal: ctrl.signal, cache: 'no-store' });
+    if (!res.ok) throw new Error('CONFIG_HTTP_' + res.status);
+    const data = await res.json();
+    if (!data || data.ok !== true) throw new Error('CONFIG_INVALID');
+    const mapEnabled = !!data.mapEnabled && !!data.amapJsKey;
+    if (!data.serviceEnabled && !mapEnabled) throw new Error('CONFIG_UNCONFIGURED');
+    return data;
+  } finally {
+    clearTimeout(timer);
+    if (outerSignal) outerSignal.removeEventListener('abort', onOuterAbort);
+  }
+}
+
+function probeAnyProxyBase(bases, timeout) {
+  return new Promise((resolve, reject) => {
+    const controllers = bases.map(() => new AbortController());
+    const attempts = [];
+    let pending = bases.length;
+    let settled = false;
+    if (!pending) {
+      const err = new Error('PROXY_NOT_CONFIGURED');
+      err.attempts = [];
+      reject(err);
+      return;
+    }
+    bases.forEach((base, index) => {
+      probeProxyBase(base, timeout, controllers[index].signal).then(data => {
+        if (settled) return;
+        settled = true;
+        controllers.forEach((ctrl, i) => { if (i !== index) ctrl.abort(); });
+        resolve({ base, data, attempts: attempts.slice() });
+      }).catch(err => {
+        attempts.push({ base, error: errorLabel(err) });
+        pending -= 1;
+        if (!settled && pending === 0) {
+          settled = true;
+          const failure = new Error('ALL_PROXIES_UNREACHABLE');
+          failure.attempts = attempts.slice();
+          reject(failure);
+        }
+      });
+    });
+  });
+}
+
+function runtimeFromConfig(base, data, bases, attempts) {
+  const amapJsKey = String(data.amapJsKey || '');
+  return {
+    loaded: true,
+    workerBase: base,
+    proxyBases: bases,
+    amapJsKey,
+    serviceEnabled: !!data.serviceEnabled,
+    mapEnabled: !!data.mapEnabled && !!amapJsKey,
+    error: '',
+    attempts: attempts || []
+  };
+}
+
+function demoRuntime(bases, attempts, error) {
+  return {
+    loaded: true,
+    workerBase: '',
+    proxyBases: bases,
+    amapJsKey: '',
+    serviceEnabled: false,
+    mapEnabled: false,
+    error: error || 'ALL_PROXIES_UNREACHABLE',
+    attempts: attempts || []
+  };
+}
+
 /* ---------- 前端运行时配置 ---------- */
 export async function initAmapRuntime(force = false) {
   if (runtime.loaded && !force) return runtime;
   if (runtimePromise && !force) return runtimePromise;
-  runtimePromise = (async () => {
-    const base = String(APP_CONFIG.workerBase || '').trim().replace(/\/+$/, '');
-    if (!base || base.indexOf('__WORKER_BASE__') !== -1) {
-      runtime = { loaded: true, workerBase: '', amapJsKey: '', serviceEnabled: false, mapEnabled: false, error: 'WORKER_NOT_CONFIGURED' };
+  const probe = (async () => {
+    const bases = configuredProxyBases();
+    if (!bases.length) {
+      runtime = demoRuntime([], [], 'PROXY_NOT_CONFIGURED');
       return runtime;
     }
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), APP_CONFIG.configTimeout || 4500);
-      let res;
-      try {
-        res = await fetch(`${base}/api/config`, { signal: ctrl.signal, cache: 'no-store' });
-      } finally {
-        clearTimeout(timer);
-      }
-      if (!res.ok) throw new Error('CONFIG_HTTP_' + res.status);
-      const data = await res.json();
-      runtime = {
-        loaded: true,
-        workerBase: base,
-        amapJsKey: String(data.amapJsKey || ''),
-        serviceEnabled: !!data.serviceEnabled,
-        mapEnabled: !!data.mapEnabled && !!data.amapJsKey,
-        error: ''
-      };
+      const { base, data, attempts } = await probeAnyProxyBase(bases, APP_CONFIG.configTimeout || DEFAULT_CONFIG_TIMEOUT);
+      runtime = runtimeFromConfig(base, data, bases, attempts);
     } catch (err) {
-      console.warn('[citytrip] 读取高德代理配置失败，改用演示模式：', err && err.message);
-      runtime = {
-        loaded: true,
-        workerBase: base,
-        amapJsKey: '',
-        serviceEnabled: false,
-        mapEnabled: false,
-        error: (err && err.name === 'AbortError') ? 'CONFIG_TIMEOUT' : (err && err.message) || 'CONFIG_FAILED'
-      };
+      const attempts = (err && err.attempts) || [];
+      console.warn('[citytrip] 所有高德代理入口均不可用，改用演示模式：', attempts);
+      runtime = demoRuntime(bases, attempts, (err && err.message) || 'ALL_PROXIES_UNREACHABLE');
     }
     return runtime;
   })();
-  return runtimePromise;
+  runtimePromise = probe;
+  try {
+    return await probe;
+  } finally {
+    if (runtimePromise === probe) runtimePromise = null;
+  }
 }
 
 export function getRuntime() {
@@ -145,9 +237,38 @@ export function getWorkerBase() {
   return runtime.workerBase;
 }
 
+function isProxyFailure(err) {
+  if (!err) return false;
+  const code = String(err.code || '');
+  return err.name === 'TypeError' ||
+    err.name === 'AbortError' ||
+    err.message === 'AMAP_TIMEOUT' ||
+    code === 'AMAP_TIMEOUT' ||
+    code === 'PROXY_UPSTREAM_UNREACHABLE' ||
+    /^AMAP_HTTP_5\d\d$/.test(code) ||
+    /^CONFIG_HTTP_5\d\d$/.test(code);
+}
+
+async function switchProxyBase(failedBase) {
+  const bases = configuredProxyBases().filter(base => base !== failedBase);
+  const now = Date.now();
+  const fresh = bases.filter(base => !(failedBaseUntil.get(base) > now));
+  const candidates = fresh.length ? fresh : bases;
+  failedBaseUntil.set(failedBase, now + BASE_FAIL_COOLDOWN);
+  if (!candidates.length) return false;
+  try {
+    const { base, data, attempts } = await probeAnyProxyBase(candidates, APP_CONFIG.configTimeout || DEFAULT_CONFIG_TIMEOUT);
+    runtime = runtimeFromConfig(base, data, configuredProxyBases(), attempts);
+    console.warn('[citytrip] 高德代理入口已自动切换：', failedBase, '→', base);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 /* ---------- 请求封装 ---------- */
-function buildUrl(path, params) {
-  const url = new URL(runtime.workerBase + '/api/amap' + path);
+function buildUrl(base, path, params) {
+  const url = new URL(base + '/api/amap' + path);
   Object.keys(params || {}).forEach(k => {
     const v = params[k];
     if (v === undefined || v === null || v === '') return;
@@ -156,34 +277,55 @@ function buildUrl(path, params) {
   return url.toString();
 }
 
+async function requestApiAtBase(base, path, params, timeout) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(buildUrl(base, path, params), {
+      method: 'GET',
+      signal: ctrl.signal,
+      headers: { Accept: 'application/json' }
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* 非 JSON 响应 */ }
+    if (!res.ok) {
+      const code = (data && (data.error || data.infocode)) || ('AMAP_HTTP_' + res.status);
+      const msg = (data && data.info) ? `${code}: ${data.info}` : String(code);
+      const err = new Error(msg);
+      err.code = code;
+      err.status = res.status;
+      throw err;
+    }
+    if (!data) throw new Error('AMAP_BAD_RESPONSE');
+    return data;
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      const timeoutErr = new Error('AMAP_TIMEOUT');
+      timeoutErr.code = 'AMAP_TIMEOUT';
+      timeoutErr.name = 'AbortError';
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function callApi(path, params, timeout = REQUEST_TIMEOUT) {
   if (!hasAmapService()) throw new Error('NO_AMAP_SERVICE');
   return schedule(async () => {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeout);
-    try {
-      const res = await fetch(buildUrl(path, params), {
-        method: 'GET',
-        signal: ctrl.signal,
-        headers: { Accept: 'application/json' }
-      });
-      let data = null;
-      try { data = await res.json(); } catch (e) { /* 非 JSON 响应 */ }
-      if (!res.ok) {
-        const code = (data && (data.error || data.infocode)) || ('AMAP_HTTP_' + res.status);
-        const msg = (data && data.info) ? `${code}: ${data.info}` : String(code);
-        const err = new Error(msg);
-        err.code = code;
-        err.status = res.status;
+    let triedFailover = false;
+    for (;;) {
+      const base = runtime.workerBase;
+      try {
+        return await requestApiAtBase(base, path, params, timeout);
+      } catch (err) {
+        if (!triedFailover && isProxyFailure(err)) {
+          triedFailover = true;
+          if (await switchProxyBase(base)) continue;
+        }
         throw err;
       }
-      if (!data) throw new Error('AMAP_BAD_RESPONSE');
-      return data;
-    } catch (err) {
-      if (err && err.name === 'AbortError') throw new Error('AMAP_TIMEOUT');
-      throw err;
-    } finally {
-      clearTimeout(timer);
     }
   });
 }

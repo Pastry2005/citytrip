@@ -129,11 +129,31 @@ function onRoute() {
   }
 }
 
+function watchProxyRecovery() {
+  if (amap.hasAmapService()) return;
+  let checking = false;
+  const retry = async () => {
+    if (checking || amap.hasAmapService()) return;
+    checking = true;
+    try {
+      const next = await amap.initAmapRuntime(true);
+      if (next && next.serviceEnabled) location.reload();
+    } finally {
+      checking = false;
+    }
+  };
+  window.addEventListener('online', retry);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') retry();
+  });
+  setTimeout(retry, 15000);
+}
+
 async function boot() {
   applyHtmlLang();
   const bootText = document.getElementById('boot-text');
   if (bootText) bootText.textContent = L('正在准备这座城市的路线…', 'Preparing routes for this city…');
-  // 先读取 Worker 配置（不阻塞太久；失败自动演示模式），再渲染页面
+  // 并行探测所有公开代理入口（Pages 主入口 + Worker 备用入口）；全部失败时才进入演示模式
   try {
     await amap.initAmapRuntime();
   } catch (err) {
@@ -145,6 +165,7 @@ async function boot() {
   renderShell();
   window.addEventListener('hashchange', onRoute);
   onRoute();
+  watchProxyRecovery();
 }
 
 boot();

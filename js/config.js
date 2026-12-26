@@ -2,19 +2,23 @@
  * CityTrip · public web configuration
  *
  * Public values only:
- * - workerBase: AMap API proxy (Cloudflare Worker)
- * - The AMap Web Service key and security code stay in Worker secrets and never reach the frontend
- * - The web (JS API) key is delivered by Worker /api/config at runtime for map loading
+ * - proxyBases: public AMap API proxy entries. The app probes them in parallel and uses the first healthy one.
+ *   The Pages entry relays to the Worker entry, so both share the same server-side secrets.
+ * - The AMap Web Service key and security code stay in Cloudflare secrets and never reach the frontend
+ * - The web (JS API) key is delivered by the active proxy at runtime for map loading
  *   (it is a browser-side key protected by domain allowlist and jscode)
  */
 import { L } from './i18n.js';
 
 export const APP_CONFIG = {
   cityId: 'xiamen',
-  version: '1.2.1',
-  workerBase: 'https://citytrip-amap-proxy.pastry2005.workers.dev',
-  // Frontend config request timeout (ms); fall back to demo mode when the proxy is unreachable
-  configTimeout: 4500
+  version: '1.2.2',
+  proxyBases: [
+    'https://citytrip-amap-proxy.pages.dev',
+    'https://citytrip-amap-proxy.pastry2005.workers.dev'
+  ],
+  // Per-entry config probe timeout (ms); entries are probed in parallel and the app falls back to demo mode only when all fail
+  configTimeout: 5500
 };
 
 export const DATA_META = {

@@ -153,6 +153,7 @@ export function modeInfo() {
     };
   }
   const mapLive = amap.hasAmapMap();
+  const unreachable = !!(rt && rt.error === 'ALL_PROXIES_UNREACHABLE');
   return {
     live: false,
     mapLive,
@@ -165,10 +166,15 @@ export function modeInfo() {
         '高德地图底图已连接，但路线服务尚未配置：分段用时仍按「直线距离 × 绕行系数 ÷ 均速」估算，路线形状是示意曲线。配置好高德 Web 服务 Key 后会切换为真实算路。',
         'AMap map tiles are connected, but the routing service is not configured yet: leg times are still estimated as straight-line distance × detour factor ÷ average speed, and route shapes are illustrative curves. Once the AMap Web Service key is configured, real routing takes over.'
       )
-      : L(
-        '还没有配置高德路线服务：路线按均速公式估算，地图上的曲线是示意形状。配置好 Cloudflare 代理和高德 Key 后，这里会自动切换为真实路线规划。',
-        'The AMap routing service is not configured yet: routes are estimated with the average-speed formula and the curves on the map are illustrative. Once the Cloudflare proxy and AMap keys are set up, real route planning switches on automatically.'
-      )
+      : unreachable
+        ? L(
+          '当前网络无法连接任一高德代理入口（Pages 与 Worker 已自动尝试）：路线按均速公式估算，地图曲线仅为示意。网络恢复或切换网络后会自动重试，连上即切回真实路线。',
+          'This network cannot reach any AMap proxy entry (Pages and Worker were both tried): routes are estimated with the average-speed formula and map curves are illustrative. The app retries automatically after the network changes or recovers.'
+        )
+        : L(
+          '还没有配置高德路线服务：路线按均速公式估算，地图上的曲线是示意形状。配置好 Cloudflare 代理和高德 Key 后，这里会自动切换为真实路线规划。',
+          'The AMap routing service is not configured yet: routes are estimated with the average-speed formula and the curves on the map are illustrative. Once the Cloudflare proxy and AMap keys are set up, real route planning switches on automatically.'
+        )
   };
 }
 
