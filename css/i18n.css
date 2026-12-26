@@ -1,0 +1,38 @@
+/* 中英双语切换按钮与窄屏适配（与 app.css 配套，放在其后加载） */
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--pill);
+  border: 1px solid var(--line);
+  background: rgba(255, 253, 248, .72);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+.lang-toggle:hover { color: var(--ink); border-color: #c9bca7; background: #fffdf8; }
+.lang-toggle:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .site-nav { gap: 8px; }
+  .lang-toggle { height: 26px; min-width: 36px; padding: 0 8px; font-size: 11.5px; }
+}
+
+@media (max-width: 400px) {
+  .site-header-inner { gap: 6px; padding: 9px 12px; }
+  .site-nav { gap: 6px; }
+  .site-nav .nav-link { font-size: 12px; }
+  .header-status { padding: 4px 7px; font-size: 10.5px; gap: 5px; }
+  .lang-toggle { min-width: 32px; padding: 0 7px; }
+  .brand { gap: 8px; }
+  .brand-mark { width: 30px; height: 30px; font-size: 16px; }
+}
