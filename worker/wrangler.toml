@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-26"
 workers_dev = true
 
-# 允许的网页来源（GitHub Pages + 本地预览端口）
+# Allowed web origins (GitHub Pages + local preview ports)
 [vars]
 ALLOWED_ORIGINS = "https://pastry2005.github.io,http://localhost:4173,http://127.0.0.1:4173"
 RATE_LIMIT_PER_MIN = "180"

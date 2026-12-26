@@ -1,4 +1,4 @@
-// 本地预览用的极简静态服务器：npm start → http://localhost:4173
+// Minimal static server for local preview: npm start → http://localhost:4173
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';

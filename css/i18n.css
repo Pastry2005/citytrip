@@ -1,4 +1,4 @@
-/* 中英双语切换按钮与窄屏适配（与 app.css 配套，放在其后加载） */
+/* Language toggle and narrow-screen styles (pairs with app.css; loaded after it) */
 .lang-toggle {
   display: inline-flex;
   align-items: center;

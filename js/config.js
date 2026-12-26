@@ -1,18 +1,19 @@
 /**
- * 漫游志 CityTrip · Web 版公开配置
+ * CityTrip · public web configuration
  *
- * 这里只放可以公开的信息：
- * - workerBase：高德 API 代理地址（Cloudflare Worker）
- * - 高德 Web 服务 Key 与安全密钥 jscode 只保存在 Worker 环境变量里，前端不接触
- * - Web 端(JS API) Key 由 Worker 的 /api/config 按需下发，用于加载地图（本身是浏览器端 Key，受域名白名单与 jscode 保护）
+ * Public values only:
+ * - workerBase: AMap API proxy (Cloudflare Worker)
+ * - The AMap Web Service key and security code stay in Worker secrets and never reach the frontend
+ * - The web (JS API) key is delivered by Worker /api/config at runtime for map loading
+ *   (it is a browser-side key protected by domain allowlist and jscode)
  */
 import { L } from './i18n.js';
 
 export const APP_CONFIG = {
   cityId: 'xiamen',
-  version: '1.2.0',
+  version: '1.2.1',
   workerBase: 'https://citytrip-amap-proxy.pastry2005.workers.dev',
-  // 前端配置请求的超时（毫秒）；连不上代理时自动退回演示模式
+  // Frontend config request timeout (ms); fall back to demo mode when the proxy is unreachable
   configTimeout: 4500
 };
 
