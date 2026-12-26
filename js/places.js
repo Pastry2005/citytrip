@@ -7,11 +7,22 @@
 import { ANCHORS, CITY, TAGS, THEMES, projectPoint } from './data/anchors.js';
 import * as amap from './amap.js';
 import { straightKm, clamp } from './geo.js';
+import { L } from './i18n.js';
 
 const CACHE_KEY = 'citytrip:poi-cache:v1';
 const FRESH_MS = 12 * 60 * 60 * 1000;
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 12;
+
+const TYPE_EN = {
+  '公园': 'Park', '旅游景点': 'Attraction', '风景名胜': 'Scenic spot', '寺庙': 'Temple',
+  '城市广场': 'Plaza', '湖泊': 'Lake', '海滩': 'Beach', '森林公园': 'Forest park',
+  '湿地公园': 'Wetland park', '科教文化场所': 'Culture venue', '博物馆': 'Museum',
+  '纪念馆': 'Memorial hall', '展览馆': 'Exhibition hall', '图书馆': 'Library',
+  '商场': 'Mall', '购物中心': 'Shopping centre', '海滩浴场': 'Beach', '港口': 'Harbour',
+  '桥': 'Bridge', '阶梯': 'Steps', '岛': 'Island', '水域': 'Water body',
+  '体育场馆': 'Sports venue', '会展中心': 'Convention centre', '宗教场所': 'Religious site'
+};
 
 function readCacheMap() {
   try {
@@ -89,8 +100,9 @@ export function normalizePoi(poi, index = 0) {
   if (!THEMES[theme]) theme = Object.keys(THEMES)[0] || 'lake';
   const heat = hasRating ? Math.round(clamp(rating * 20, 45, 98)) : 68;
   const descParts = ['高德周边', typeShort];
-  if (hasRating) descParts.push(`评分 ${rating.toFixed(1)}`);
-  if (poi.address && typeof poi.address === 'string') descParts.push(poi.address);
+  const descEnParts = ['AMap nearby', TYPE_EN[typeShort] || 'Place of interest'];
+  if (hasRating) { descParts.push(`评分 ${rating.toFixed(1)}`); descEnParts.push(`Rating ${rating.toFixed(1)}`); }
+  if (poi.address && typeof poi.address === 'string') { descParts.push(poi.address); descEnParts.push(poi.address); }
   return projectPoint({
     id: 'poi-' + String(poi.id || `${index}-${name}`).replace(/[^\w-]/g, '').slice(0, 40),
     name,
@@ -103,6 +115,7 @@ export function normalizePoi(poi, index = 0) {
     heatSource: hasRating ? 'amap-rating' : 'default',
     rating: hasRating ? rating : null,
     desc: descParts.join(' · '),
+    descEn: descEnParts.join(' · '),
     source: 'amap'
   });
 }
@@ -156,7 +169,7 @@ export async function loadCandidates(params) {
         saveCache(key, normalized);
         return {
           candidates: mergeCandidates(normalized),
-          info: { source: 'amap', count: normalized.length, radius, message: `已载入周边 ${normalized.length} 个高德真实地点` }
+          info: { source: 'amap', count: normalized.length, radius, message: L(`已载入周边 ${normalized.length} 个高德真实地点`, `Loaded ${normalized.length} real places nearby from AMap`) }
         };
       }
     } catch (err) {
@@ -167,12 +180,12 @@ export async function loadCandidates(params) {
   if (cached) {
     return {
       candidates: mergeCandidates(cached.candidates),
-      info: { source: 'cache', count: cached.candidates.length, radius, savedAt: cached.savedAt, message: `高德暂时不可用，已使用本机缓存的 ${cached.candidates.length} 个周边地点` }
+      info: { source: 'cache', count: cached.candidates.length, radius, savedAt: cached.savedAt, message: L(`高德暂时不可用，已使用本机缓存的 ${cached.candidates.length} 个周边地点`, `AMap is temporarily unavailable — using ${cached.candidates.length} nearby places cached on this device`) }
     };
   }
   return {
     candidates: ANCHORS,
-    info: { source: 'builtin', count: ANCHORS.length, radius, message: `高德周边暂时不可用，已使用 ${ANCHORS.length} 个覆盖全市的内置保底点` }
+    info: { source: 'builtin', count: ANCHORS.length, radius, message: L(`高德周边暂时不可用，已使用 ${ANCHORS.length} 个覆盖全市的内置保底点`, `Nearby AMap search is temporarily unavailable — using ${ANCHORS.length} built-in fallback points across the city`) }
   };
 }
 
