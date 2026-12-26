@@ -5,7 +5,7 @@
 厦门全市城市环线规划 Web 应用：选起点、定预算、挑偏好，生成一条能走回原点的小旅行。前端静态托管在 GitHub Pages；高德路线规划与周边地点搜索经 Cloudflare Worker 代理，Web 服务 Key 与安全密钥不进入前端（地图所需的公开 JS API Key 由 Worker 下发）。界面支持**中文 / English** 切换（默认中文）。
 
 - 线上地址：<https://pastry2005.github.io/citytrip/>
-- 当前版本：v1.2.2 · 2026-12 数据更新 · 中英双语
+- 当前版本：v1.2.3 · 2026-12 数据更新 · 中英双语
 
 ## 功能
 
@@ -16,6 +16,7 @@
 - 路线多方案分批加载（每次 5 条），支持逐段改交通方式、重算用时、超预算提醒与补救建议。
 - 详情页：高德 JS 地图（经 Worker 代理 `_AMapService`）、时间账本、推荐分拆分、一键复制全部途经点带去高德。
 - 口径说明页：推荐分口径、时间口径、数据与安全，全部公开。
+- 真实算路口径：步行/公交直接用高德 `duration` 四舍五入；骑行读取 `route.paths[0].rides` 的真实道路折线，并在高德用时上叠加 15% 城市通行缓冲与 1.5 分钟取还车时间，避免把理想骑行速度当成实际耗时。
 
 ## 候选点策略（三层）
 
@@ -97,7 +98,7 @@ npx wrangler secret bulk secrets.json
 CityTrip is a citywide loop planner for Xiamen: pick a start, set a time budget and preferences, and get a small outing that loops back to where you began. The frontend is static and hosted on GitHub Pages; AMap routing and nearby-place search go through a Cloudflare Worker, so the Web Service key and security secret never reach the frontend (only the public JS API key needed for the map is delivered by the Worker). The interface is **bilingual Chinese / English**, with Chinese as the default.
 
 - Live: <https://pastry2005.github.io/citytrip/>
-- Version: v1.2.2 · data updated 2026-12 · Chinese & English
+- Version: v1.2.3 · data updated 2026-12 · Chinese & English
 
 ### Features
 
@@ -108,6 +109,7 @@ CityTrip is a citywide loop planner for Xiamen: pick a start, set a time budget 
 - **Routes loaded in batches** (5 at a time), with per-leg mode switching, recalculated times, over-budget warnings and remedies.
 - **Detail page**: AMap JS map (via the Worker `_AMapService` proxy), time ledger, score breakdown, and one-tap copy of all waypoints into AMap.
 - **Method page**: scoring method, time method, data & security — all in the open.
+- **Real-routing notes**: walking and transit use AMap `duration` rounded to minutes; cycling reads the real road polylines from `route.paths[0].rides` and adds a 15% urban buffer plus 1.5 min to unlock and dock, so the ideal AMap riding pace does not understate actual travel time.
 
 ### Three-layer candidate strategy
 

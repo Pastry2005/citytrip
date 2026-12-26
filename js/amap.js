@@ -12,6 +12,7 @@
 import { APP_CONFIG } from './config.js';
 import { L } from './i18n.js';
 import { CITY } from './data/anchors.js';
+import { BIKE_UNLOCK, BIKE_URBAN_FACTOR } from './geo.js';
 
 const REQUEST_TIMEOUT = 10000;
 const FAIL_COOLDOWN = 30000;
@@ -428,26 +429,33 @@ function straightPath(from, to) {
   ];
 }
 
-export function parsePathResult(data) {
+export function parsePathResult(data, mode = 'walk') {
   const path = (data && data.route && data.route.paths && data.route.paths[0]) ||
     (data && data.paths && data.paths[0]);
   if (!path) throw new Error('AMAP_EMPTY_PATH');
+  // Walking responses put segments in `steps`; riding responses use `rides`.
+  const segments = (Array.isArray(path.steps) && path.steps.length)
+    ? path.steps
+    : (Array.isArray(path.rides) ? path.rides : []);
   let distanceKm = Number(path.distance) / 1000;
   let seconds = Number(path.duration);
   if (!isFinite(distanceKm) || distanceKm <= 0) {
-    const meters = (path.steps || []).reduce((sum, st) => sum + (Number(st.distance) || 0), 0);
+    const meters = segments.reduce((sum, st) => sum + (Number(st.distance) || 0), 0);
     distanceKm = meters / 1000;
   }
   if (!isFinite(seconds) || seconds <= 0) {
-    seconds = (path.steps || []).reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
+    seconds = segments.reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
   }
   if (!isFinite(distanceKm) || distanceKm <= 0 || !isFinite(seconds) || seconds <= 0) {
     throw new Error('AMAP_BAD_PATH');
   }
   const points = [];
-  (path.steps || []).forEach(step => appendPolyline(points, step.polyline));
+  segments.forEach(step => appendPolyline(points, step.polyline));
+  const minutes = mode === 'bike'
+    ? Math.max(1, Math.round(seconds * BIKE_URBAN_FACTOR / 60 + BIKE_UNLOCK))
+    : Math.max(1, Math.round(seconds / 60));
   return {
-    minutes: Math.max(1, Math.round(seconds / 60)),
+    minutes,
     distanceKm,
     path: points.length >= 2 ? points : null,
     source: 'amap',
@@ -533,9 +541,9 @@ export function getAmapLegRoute(leg, mode) {
   const destination = `${Number(leg.to.lng).toFixed(6)},${Number(leg.to.lat).toFixed(6)}`;
   let requestOnce;
   if (mode === 'walk') {
-    requestOnce = () => callApi('/v3/direction/walking', { origin, destination }).then(parsePathResult);
+    requestOnce = () => callApi('/v3/direction/walking', { origin, destination }).then(data => parsePathResult(data, 'walk'));
   } else if (mode === 'bike') {
-    requestOnce = () => callApi('/v3/direction/riding', { origin, destination }).then(parsePathResult);
+    requestOnce = () => callApi('/v3/direction/riding', { origin, destination }).then(data => parsePathResult(data, 'bike'));
   } else {
     requestOnce = () => callApi('/v3/direction/transit/integrated', {
       origin, destination, city: CITY.amapCity, cityd: CITY.amapCity, strategy: 0

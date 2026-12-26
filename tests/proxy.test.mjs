@@ -117,5 +117,46 @@ test('运行中自动切换：当前入口断线后，路线请求无缝改走�
 
 test('公开配置包含 Pages 与 Worker 两个入口，且版本已更新', () => {
   assert.deepEqual(APP_CONFIG.proxyBases, [PAGES, WORKER]);
-  assert.equal(APP_CONFIG.version, '1.2.2');
+  assert.equal(APP_CONFIG.version, '1.2.3');
+});
+
+test('骑行路径解析：读取 rides 里的真实道路折线，并叠加骑行时间缓冲', () => {
+  const data = {
+    route: {
+      paths: [{
+        distance: '6328',
+        duration: '1519',
+        // AMap's riding API returns `rides`, not `steps`.
+        rides: [
+          { distance: '86', duration: '21', polyline: '118.110703,24.473984;118.111532,24.474175' },
+          { distance: '6242', duration: '1498', polyline: '118.111532,24.474175;118.111888,24.473607;118.109200,24.448000' }
+        ]
+      }]
+    }
+  };
+  const plan = amap.parsePathResult(data, 'bike');
+  assert.equal(plan.distanceKm, 6.328);
+  assert.equal(plan.rawDuration, 1519);
+  // 1519s × 1.15 ÷ 60 + 1.5 min unlock/dock = 30.61 → 31 min.
+  assert.equal(plan.minutes, 31);
+  assert.equal(plan.path.length, 4);
+  assert.deepEqual(plan.path[0], { latitude: 24.473984, longitude: 118.110703 });
+  assert.deepEqual(plan.path[3], { latitude: 24.448, longitude: 118.1092 });
+});
+
+test('步行路径解析：继续读取 steps 折线，不套用骑行缓冲', () => {
+  const data = {
+    route: {
+      paths: [{
+        distance: '1820',
+        duration: '1440',
+        steps: [
+          { distance: '1440', duration: '1440', polyline: '118.110700,24.474000;118.100000,24.474000;118.097000,24.474500' }
+        ]
+      }]
+    }
+  };
+  const plan = amap.parsePathResult(data, 'walk');
+  assert.equal(plan.minutes, 24);
+  assert.equal(plan.path.length, 3);
 });

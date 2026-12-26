@@ -12,7 +12,7 @@ import { L } from './i18n.js';
 
 export const APP_CONFIG = {
   cityId: 'xiamen',
-  version: '1.2.2',
+  version: '1.2.3',
   proxyBases: [
     'https://citytrip-amap-proxy.pages.dev',
     'https://citytrip-amap-proxy.pastry2005.workers.dev'

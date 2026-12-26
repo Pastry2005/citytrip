@@ -147,8 +147,8 @@ export function modeInfo() {
       label: L('高德算路已开启', 'AMap routing is on'),
       noticeTitle: L('高德算路已开启', 'AMap routing is on'),
       noticeText: L(
-        '每段路线和用时由高德路线规划提供；个别分段未成功时会回退到均速估算，并在路线和账本里标注。地图底图由高德 JS API 提供，密钥只保存在 Cloudflare 代理中。',
-        'Each leg\'s path and travel time come from AMap route planning. If a leg fails, it falls back to the average-speed estimate and is marked in both the route and the ledger. The map tiles come from the AMap JS API; keys are kept only in the Cloudflare proxy.'
+        '每段路线和用时由高德路线规划提供（骑行另含 15% 城市通行缓冲和 1.5 分钟取还车）；个别分段未成功时会回退到均速估算，并在路线和账本里标注。地图底图由高德 JS API 提供，密钥只保存在 Cloudflare 代理中。',
+        'Each leg\'s path and time come from AMap route planning (cycling adds a 15% urban buffer and 1.5 min to unlock and dock). If a leg fails, it falls back to the average-speed estimate and is marked in both the route and the ledger. The map tiles come from the AMap JS API; keys are kept only in the Cloudflare proxy.'
       )
     };
   }

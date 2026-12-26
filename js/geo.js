@@ -3,6 +3,9 @@ import { L } from './i18n.js';
 export const SPEED = { walk: 4.5, bike: 13, transit: 19 };
 export const DETOUR = { walk: 1.26, bike: 1.18, transit: 1.28 };
 export const BIKE_UNLOCK = 1.5;
+// AMap's riding duration assumes a steady ~15 km/h; add a 15% urban buffer so it
+// matches the demo model's 13 km/h cruising speed (signals, crossings, crowds).
+export const BIKE_URBAN_FACTOR = 1.15;
 export const TRANSIT_FIXED = 7.5;
 export const MODES = ['walk', 'bike', 'transit'];
 const DEG = Math.PI / 180;

@@ -21,6 +21,10 @@ export const SOURCE_LABEL_EN = {
   mixed: 'Mixed (some legs estimated)'
 };
 
+// v2: parse AMap riding polylines from `rides` and add the transparent bike buffer.
+// Routes stored before this version are lazily refreshed when a live detail page opens.
+export const PLAN_VERSION = 2;
+
 export function isLive() {
   return amap.hasAmapService();
 }
@@ -103,6 +107,7 @@ async function materializeRoute(candidate, params, uid) {
   });
   const route = Object.assign({}, candidate, {
     uid,
+    planVersion: PLAN_VERSION,
     legs,
     budget: params.budget,
     params: {
@@ -196,6 +201,60 @@ export function createPlanSession(params, opts = {}) {
 
 export function restorePlanSession(snapshot) {
   return new PlanSession(snapshot.params, snapshot);
+}
+
+/** Old snapshots may hold straight-line bike legs and pre-buffer timings. */
+export function needsPlanRefresh(route) {
+  return !!(route && route.planVersion !== PLAN_VERSION && amap.hasAmapService());
+}
+
+/**
+ * Re-fetch old route legs from AMap so a cached detail view gets real riding
+ * polylines and the current bike time model without forcing the user to replan.
+ */
+export async function refreshRoutePlans(route) {
+  if (!route || !amap.hasAmapService()) return false;
+  let changed = false;
+  let failed = false;
+  for (const leg of route.legs) {
+    const modes = [...new Set([leg.recMode, leg.mode])];
+    for (const mode of modes) {
+      const isRec = mode === leg.recMode;
+      const pathMissing = isRec ? !leg.recPath : !leg.path;
+      const needsTiming = mode === 'bike';
+      if (!pathMissing && !needsTiming) continue;
+      let plan;
+      try {
+        plan = await amap.getAmapLegRoute(leg, mode);
+      } catch (err) {
+        console.warn('[citytrip] 刷新旧方案分段失败：', mode, err && err.message);
+        failed = true;
+        continue;
+      }
+      if (!plan || plan.source !== 'amap') continue;
+      if (isRec) {
+        leg.recMin = plan.minutes;
+        leg.recKm = plan.distanceKm;
+        leg.recPath = plan.path || null;
+        leg.recSource = plan.source;
+        leg.recTransitLines = plan.transitLines || null;
+      }
+      if (mode === leg.mode) {
+        leg.min = plan.minutes;
+        leg.km = plan.distanceKm;
+        leg.path = plan.path || null;
+        leg.source = plan.source;
+        leg.transitLines = plan.transitLines || null;
+      }
+      changed = true;
+    }
+  }
+  if (changed) {
+    route.dataSource = sourceOf(route.legs);
+    engine.recomputeRouteScore(route, route.params);
+  }
+  if (!failed) route.planVersion = PLAN_VERSION;
+  return changed;
 }
 
 /** 切换某一段交通方式：按新模式重新取路线与用时，并重算总分 */

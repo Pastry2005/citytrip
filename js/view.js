@@ -136,8 +136,8 @@ export function scorePartsVM(route) {
 function sourceNote(route) {
   if (route.dataSource === 'amap') {
     return L(
-      '每段用时取自高德路线规划返回的 duration（秒），四舍五入后逐段相加；不含停留时间。',
-      'Each leg\'s duration comes from AMap route planning (in seconds), rounded and summed; dwell time is not included.'
+      '每段用时取自高德路线规划返回的 duration（秒）；步行与公交按高德结果四舍五入，骑行另加 15% 城市通行缓冲和 1.5 分钟取还车时间，再逐段相加；不含停留时间。',
+      'Each leg starts from AMap\'s reported duration (in seconds); walking and transit are rounded, while cycling adds a 15% urban buffer and 1.5 min to unlock and dock before summing. Dwell time is not included.'
     );
   }
   if (route.dataSource === 'mock') {
@@ -277,7 +277,10 @@ export function detailVM(route, ui = {}) {
       transitText: (l.transitLines && l.transitLines.length)
         ? L('高德公交方案：', 'AMap transit plan: ') + l.transitLines.join(' / ')
         : '',
-      sourceLabel: l.source === 'amap' ? L('高德算路', 'AMap routing')
+      sourceLabel: l.source === 'amap'
+        ? (l.mode === 'bike'
+          ? L('高德算路 + 骑行缓冲', 'AMap routing + bike buffer')
+          : L('高德算路', 'AMap routing'))
         : (l.source === 'mock' ? L('演示估算', 'Demo estimate') : L('均速估算', 'Avg-speed estimate'))
     };
   });

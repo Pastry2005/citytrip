@@ -568,9 +568,21 @@ export function renderDetail(root, uid) {
   const openExportBtn = root.querySelector('#btn-open-export');
   if (openExportBtn) openExportBtn.addEventListener('click', openExportModal);
 
-  // 首次渲染
+  // 首次渲染；旧版快照先补齐真实骑行折线与新时间口径，再初始化地图
   refresh({ fit: false });
-  initMap();
+  (async () => {
+    if (planner.needsPlanRefresh(route)) {
+      try {
+        const changed = await planner.refreshRoutePlans(route);
+        if (destroyed) return;
+        store.savePlanSnapshot(session.toJSON());
+        if (changed) refresh({ fit: false });
+      } catch (err) {
+        console.warn('[citytrip] 旧方案刷新失败，保留原有数据', err);
+      }
+    }
+    if (!destroyed) initMap();
+  })();
 
   return function cleanup() {
     destroyed = true;
