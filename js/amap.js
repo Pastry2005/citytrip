@@ -388,19 +388,19 @@ export function getAmapLegRoute(leg, mode) {
 
   const origin = `${Number(leg.from.lng).toFixed(6)},${Number(leg.from.lat).toFixed(6)}`;
   const destination = `${Number(leg.to.lng).toFixed(6)},${Number(leg.to.lat).toFixed(6)}`;
-  let task;
+  let requestOnce;
   if (mode === 'walk') {
-    task = callApi('/v3/direction/walking', { origin, destination }).then(parsePathResult);
+    requestOnce = () => callApi('/v3/direction/walking', { origin, destination }).then(parsePathResult);
   } else if (mode === 'bike') {
-    task = callApi('/v3/direction/riding', { origin, destination }).then(parsePathResult);
+    requestOnce = () => callApi('/v3/direction/riding', { origin, destination }).then(parsePathResult);
   } else {
-    task = callApi('/v3/direction/transit/integrated', {
+    requestOnce = () => callApi('/v3/direction/transit/integrated', {
       origin, destination, city: CITY.amapCity, cityd: CITY.amapCity, strategy: 0
     }).then(data => parseTransitResult(data, leg));
   }
 
   let attempt = 0;
-  const run = () => Promise.resolve().then(task).catch(err => {
+  const run = () => Promise.resolve().then(requestOnce).catch(err => {
     // 高德个人 Key 的 QPS / 并发配额很紧：遇到超频不立刻回退估算，让出间隔后重试
     if (isQpsError(err) && attempt < QPS_RETRY_DELAYS.length) {
       const delay = QPS_RETRY_DELAYS[attempt];
