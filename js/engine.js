@@ -97,7 +97,7 @@ export function routeScoreParts(anchors, legs, family, travel, T, tags, matchedT
   const richScore = Math.round(countBase * 0.7 + themeVariety * 100 * 0.3);
 
   const parts = { pref: prefScore, heat: heatScore, time: timeScore, flow: flowScore, rich: richScore };
-  const score = Math.round(0.35 * prefScore + 0.25 * heatScore + 0.15 * timeScore + 0.10 * flowScore + 0.10 * richScore);
+  const score = Math.round(0.35 * prefScore + 0.25 * heatScore + 0.20 * timeScore + 0.10 * flowScore + 0.10 * richScore);
   return { score, parts };
 }
 
@@ -442,8 +442,7 @@ export function getRemedies(d, t) {
       const save = cur - target;
       if (save > 0) {
         out.push({
-          i, mode: m, save, after: t.travel - save, isRec: m === l.recMode,
-          label: ''
+          i, mode: m, save, after: t.travel - save, isRec: l.recMode === m, label: ''
         });
       }
     });
@@ -499,8 +498,6 @@ export function recomputeRouteScore(d, params) {
   const sp = routeScoreParts(d.anchors, d.legs, d.family, t.travel, d.budget, params.tags, d.matchedTags);
   d.score = sp.score;
   d.scoreParts = sp.parts;
-  d.adjusted = d.legs.some(l => l.mode !== r_legModeRec(l));
+  d.adjusted = d.legs.some(l => l.mode !== l.recMode);
   return { t, sp };
 }
-
-function r_legModeRec(l) { return l.recMode; }
