@@ -3,7 +3,7 @@
  *
  * 作用：
  * 1. /api/config               前端读取「服务是否配置」与可公开的 JS API Key（Key 不写进公开仓库）
- * 2. /api/amap/*               路线规划 / 输入提示 / 逆地理编码；Worker 附加 Web 服务 Key，只放行白名单路径
+ * 2. /api/amap/*               路线规划 / 输入提示 / 逆地理编码 / 周边搜索；Worker 附加 Web 服务 Key，只放行白名单路径
  * 3. /_AMapService/*           高德 JS API 2.0 的 serviceHost 代理；Worker 附加安全密钥 jscode
  *
  * 所有高德密钥都保存在 Worker 环境变量（Secret）里：
@@ -17,7 +17,8 @@ const AMAP_API = {
   '/v3/direction/riding': { ttl: 1800 },
   '/v3/direction/transit/integrated': { ttl: 600 },
   '/v3/assistant/inputtips': { ttl: 86400 },
-  '/v3/geocode/regeo': { ttl: 86400 * 7 }
+  '/v3/geocode/regeo': { ttl: 86400 * 7 },
+  '/v3/place/around': { ttl: 21600 }
 };
 
 const RATE_LIMIT_DEFAULT = 180;
@@ -61,7 +62,7 @@ export default {
         amapJsKey: jsKey,
         serviceEnabled: Boolean(webKey),
         mapEnabled: Boolean(jsKey && jsCode),
-        version: 'web-1.0.0'
+        version: 'web-1.1.0'
       }, 200, Object.assign(headers, { 'Cache-Control': 'no-store' }));
     }
 

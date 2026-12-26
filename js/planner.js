@@ -115,7 +115,7 @@ async function materializeRoute(candidate, params, uid) {
  * 支持 toJSON / 从快照恢复：刷新页面或从详情页返回时不用重新算已生成的部分。
  */
 export class PlanSession {
-  constructor(params, snapshot = null) {
+  constructor(params, snapshot = null, candidates = null) {
     this.params = {
       start: Object.assign({}, params.start),
       startText: params.startText || params.start.name,
@@ -128,10 +128,12 @@ export class PlanSession {
       this.pool = snapshot.pool || [];
       this.cursor = snapshot.cursor || 0;
       this.routes = snapshot.routes || [];
+      this.candidateInfo = snapshot.candidateInfo || null;
       this.exhausted = snapshot.exhausted !== undefined ? !!snapshot.exhausted : this.cursor >= this.pool.length;
     } else {
       this.live = isLive();
-      this.pool = engine.generatePool(this.params.start, this.params.budget, this.params.tags, this.params.pref);
+      this.candidateInfo = null;
+      this.pool = engine.generatePool(this.params.start, this.params.budget, this.params.tags, this.params.pref, candidates);
       this.cursor = 0;
       this.routes = [];
       this.exhausted = this.pool.length === 0;
@@ -172,13 +174,16 @@ export class PlanSession {
       pool: this.pool,
       cursor: this.cursor,
       routes: this.routes,
+      candidateInfo: this.candidateInfo,
       exhausted: this.exhausted
     };
   }
 }
 
-export function createPlanSession(params) {
-  return new PlanSession(params);
+export function createPlanSession(params, opts = {}) {
+  const session = new PlanSession(params, null, opts.candidates || null);
+  session.candidateInfo = opts.candidateInfo || null;
+  return session;
 }
 
 export function restorePlanSession(snapshot) {
