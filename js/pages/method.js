@@ -56,7 +56,7 @@ export function renderMethod(root, tab) {
       <span class="callout-mark">${icon('info', 20)}</span>
       <div>
         <h3>关于「${esc(DATA_META.heatLabel)}」</h3>
-        <p>${esc(DATA_META.disclaimer)} 当前每个落脚点的 4 个信号是编辑维护的 0–100 样本分，详情页不展示原始分，只展示加权后的热度参与推荐分计算。</p>
+        <p>${esc(DATA_META.disclaimer)} 内置候选点的 4 个信号是编辑维护的 0–100 样本分；高德周边真实地点用高德评分 × 20 换算成热度参与推荐分计算。</p>
       </div>
     </section>`;
 
@@ -78,7 +78,7 @@ export function renderMethod(root, tab) {
         <p class="section-kicker">高德模式</p>
         <h2>真实算路怎么走</h2>
         <ol class="step-list">
-          <li><span class="step-n">1</span><div><strong>先筛候选</strong><p>引擎先用直线距离 × 绕行系数 × 均速，筛掉明显超出预算的组合，减少高德请求次数。</p></div></li>
+          <li><span class="step-n">1</span><div><strong>先筛候选</strong><p>先用起点周边的高德真实地点，再按直线距离 × 绕行系数 × 均速筛掉明显超出预算的组合，减少路线规划请求次数。</p></div></li>
           <li><span class="step-n">2</span><div><strong>逐段请高德算路</strong><p>步行用 <code>v3/direction/walking</code>，骑行用 <code>v3/direction/riding</code>，公交用 <code>v3/direction/transit/integrated</code>；请求经 Cloudflare Worker 转发，并附加 Web 服务 Key。</p></div></li>
           <li><span class="step-n">3</span><div><strong>用时与距离取高德返回值</strong><p>每段用时 = <code>duration</code>（秒）÷ 60，四舍五入到分钟；距离取 <code>distance</code>（米）。把各段相加得到纯移动时间。</p></div></li>
           <li><span class="step-n">4</span><div><strong>超预算的候选不展示</strong><p>如果高德实际用时让某条候选超过预算，整条跳过；同批候选按真实用时重新计算推荐分后排序。</p></div></li>
@@ -117,15 +117,15 @@ export function renderMethod(root, tab) {
         </div>
         <div>
           <h3>本地进度</h3>
-          <p>起点草稿保存在浏览器 <code>localStorage</code>，本轮方案保存在 <code>sessionStorage</code>；没有账号、没有服务端数据库，也不会把位置历史写到服务器。算路请求会经 Cloudflare 代理发送给高德，并做来源白名单、路径白名单与短期缓存。</p>
+          <p>起点草稿保存在浏览器 <code>localStorage</code>，本轮方案保存在 <code>sessionStorage</code>；没有账号、没有服务端数据库，也不会把位置历史写到服务器。周边搜索与算路请求会经 Cloudflare 代理发送给高德，并做来源白名单、路径白名单与短期缓存。</p>
         </div>
         <div>
           <h3>当前范围</h3>
-          <p>${esc(CITY.coverageText)} 当前只支持回到起点的环线，起终点单程模式尚未开放。位置定位会先判断是否在${esc(CITY.serviceAreaName)}范围内。</p>
+          <p>${esc(CITY.coverageText)} 正常会以你的起点为中心拉取高德周边真实地点，失败或结果不足时回退到覆盖厦门全市的内置保底点。当前只支持回到起点的环线，起终点单程模式尚未开放。</p>
         </div>
         <div>
           <h3>版本与数据</h3>
-          <p>${esc(DATA_META.edition)} · 更新于 ${esc(DATA_META.updatedAt)}；${ANCHORS.length} 个编辑精选落脚点、${START_SUGGESTIONS.length} 个常用起点。热度为编辑样本分，非实时抓取。</p>
+          <p>${esc(DATA_META.edition)} · 更新于 ${esc(DATA_META.updatedAt)}；${ANCHORS.length} 个内置保底候选点、${START_SUGGESTIONS.length} 个常用起点。内置点热度为编辑样本分，高德周边点使用高德评分，非实时抓取。</p>
         </div>
       </div>
     </section>`;

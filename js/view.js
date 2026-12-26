@@ -32,7 +32,7 @@ export function startOptionsVM() {
   }));
 }
 
-/** 全部可选出发点：常用起点 + 没有重复坐标的精选落脚点 */
+/** 全部可选出发点：常用起点 + 没有重复坐标的内置候选点 */
 export function startCatalogVM() {
   const keyOf = p => Number(p.lng).toFixed(4) + '|' + Number(p.lat).toFixed(4);
   const seen = new Set();
@@ -59,7 +59,7 @@ export function startCatalogVM() {
     source: 'anchor',
     name: a.full || a.name,
     label: a.name,
-    meta: '精选落脚点 · ' + a.tags.join(' / '),
+    meta: '内置候选点 · ' + a.tags.join(' / '),
     keys: [a.name, a.full || '', ...(a.tags || [])],
     lng: a.lng,
     lat: a.lat
@@ -124,7 +124,7 @@ export function cardVM(r, indexInAll) {
     travelMin: r.travelMin,
     durationText: fmtDuration(r.travelMin),
     kmText: geo.fmtKm(r.totalKm),
-    stopsText: `${r.anchors.length} 个落脚点`,
+    stopsText: `${r.anchors.length} 个候选点`,
     familyShort: FAMILY[r.family].short,
     familyCls: FAMILY[r.family].cls,
     matchedTags: tags,
