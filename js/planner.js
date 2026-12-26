@@ -6,12 +6,19 @@
 import * as engine from './engine.js';
 import * as geo from './geo.js';
 import * as amap from './amap.js';
+import { L } from './i18n.js';
 
 export const SOURCE_LABEL = {
   amap: '高德路线规划',
   mock: '演示数据（未接高德）',
   estimate: '均速估算',
   mixed: '混合（部分分段为估算）'
+};
+export const SOURCE_LABEL_EN = {
+  amap: 'AMap routing',
+  mock: 'Demo data (AMap off)',
+  estimate: 'Average-speed estimate',
+  mixed: 'Mixed (some legs estimated)'
 };
 
 export function isLive() {
@@ -25,7 +32,8 @@ function sourceOf(legs) {
 }
 
 export function sourceLabel(route) {
-  return SOURCE_LABEL[route && route.dataSource] || SOURCE_LABEL.mock;
+  const key = (route && route.dataSource && SOURCE_LABEL[route.dataSource]) ? route.dataSource : 'mock';
+  return L(SOURCE_LABEL[key], SOURCE_LABEL_EN[key]);
 }
 
 function heuristicPlan(leg, mode, source) {

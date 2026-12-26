@@ -1,6 +1,7 @@
 /** 共享 UI 小工具：转义、图标、toast、modal、复制、状态胶囊 */
 import { CITY } from './data/anchors.js';
 import * as amap from './amap.js';
+import { L } from './i18n.js';
 
 export function esc(value) {
   return String(value == null ? '' : value)
@@ -142,10 +143,13 @@ export function modeInfo() {
     return {
       live: true,
       kind: 'live',
-      short: '高德算路',
-      label: '高德算路已开启',
-      noticeTitle: '高德算路已开启',
-      noticeText: '每段路线和用时由高德路线规划提供；个别分段未成功时会回退到均速估算，并在路线和账本里标注。地图底图由高德 JS API 提供，密钥只保存在 Cloudflare 代理中。'
+      short: L('高德算路', 'AMap routing'),
+      label: L('高德算路已开启', 'AMap routing is on'),
+      noticeTitle: L('高德算路已开启', 'AMap routing is on'),
+      noticeText: L(
+        '每段路线和用时由高德路线规划提供；个别分段未成功时会回退到均速估算，并在路线和账本里标注。地图底图由高德 JS API 提供，密钥只保存在 Cloudflare 代理中。',
+        'Each leg\'s path and travel time come from AMap route planning. If a leg fails, it falls back to the average-speed estimate and is marked in both the route and the ledger. The map tiles come from the AMap JS API; keys are kept only in the Cloudflare proxy.'
+      )
     };
   }
   const mapLive = amap.hasAmapMap();
@@ -153,12 +157,18 @@ export function modeInfo() {
     live: false,
     mapLive,
     kind: 'demo',
-    short: '演示模式',
-    label: '演示模式',
-    noticeTitle: '演示模式',
+    short: L('演示模式', 'Demo mode'),
+    label: L('演示模式', 'Demo mode'),
+    noticeTitle: L('演示模式', 'Demo mode'),
     noticeText: mapLive
-      ? '高德地图底图已连接，但路线服务尚未配置：分段用时仍按「直线距离 × 绕行系数 ÷ 均速」估算，路线形状是示意曲线。配置好高德 Web 服务 Key 后会切换为真实算路。'
-      : '还没有配置高德路线服务：路线按均速公式估算，地图上的曲线是示意形状。配置好 Cloudflare 代理和高德 Key 后，这里会自动切换为真实路线规划。'
+      ? L(
+        '高德地图底图已连接，但路线服务尚未配置：分段用时仍按「直线距离 × 绕行系数 ÷ 均速」估算，路线形状是示意曲线。配置好高德 Web 服务 Key 后会切换为真实算路。',
+        'AMap map tiles are connected, but the routing service is not configured yet: leg times are still estimated as straight-line distance × detour factor ÷ average speed, and route shapes are illustrative curves. Once the AMap Web Service key is configured, real routing takes over.'
+      )
+      : L(
+        '还没有配置高德路线服务：路线按均速公式估算，地图上的曲线是示意形状。配置好 Cloudflare 代理和高德 Key 后，这里会自动切换为真实路线规划。',
+        'The AMap routing service is not configured yet: routes are estimated with the average-speed formula and the curves on the map are illustrative. Once the Cloudflare proxy and AMap keys are set up, real route planning switches on automatically.'
+      )
   };
 }
 

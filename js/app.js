@@ -1,4 +1,4 @@
-/** 应用入口：初始化高德代理配置、渲染顶部栏、哈希路由 */
+/** 应用入口：初始化高德代理配置、渲染顶部栏、哈希路由、语言切换 */
 import * as amap from './amap.js';
 import {
   brandMark, icon, closeModal, modeInfo
@@ -7,6 +7,8 @@ import { renderHome } from './pages/home.js';
 import { renderResults } from './pages/results.js';
 import { renderDetail } from './pages/detail.js';
 import { renderMethod } from './pages/method.js';
+import { L, isEn, toggleLang, applyHtmlLang } from './i18n.js';
+import { CITY } from './data/anchors.js';
 
 const app = document.getElementById('app');
 let viewEl = null;
@@ -14,21 +16,26 @@ let cleanupCurrent = null;
 let currentRouteKey = '';
 
 function renderShell() {
+  const brandStrong = isEn() ? 'CityTrip' : '漫游志';
+  const brandSmall = isEn() ? CITY.nameEn : 'CityTrip';
   app.innerHTML = `
   <header class="site-header">
     <div class="site-header-inner">
-      <a class="brand" href="#/" aria-label="漫游志 CityTrip 首页">
+      <a class="brand" href="#/" aria-label="${L('漫游志 CityTrip 首页', 'CityTrip home')}">
         ${brandMark()}
-        <span class="brand-text"><strong>漫游志</strong><small>CityTrip</small></span>
+        <span class="brand-text"><strong>${brandStrong}</strong><small>${brandSmall}</small></span>
       </a>
-      <nav class="site-nav" aria-label="主导航">
-        <a class="nav-link" href="#/method/score" data-nav-method>口径说明</a>
-        <span class="header-status" id="header-status"><i></i><span>演示模式</span></span>
+      <nav class="site-nav" aria-label="${L('主导航', 'Main navigation')}">
+        <a class="nav-link" href="#/method/score" data-nav-method>${L('口径说明', 'How it works')}</a>
+        <button type="button" class="lang-toggle" id="lang-toggle" aria-label="${L('切换到英文界面', 'Switch to Chinese')}">${isEn() ? '中文' : 'EN'}</button>
+        <span class="header-status" id="header-status" role="status" aria-live="polite"><i></i><span></span></span>
       </nav>
     </div>
   </header>
   <div id="view"></div>`;
   viewEl = document.getElementById('view');
+  const langBtn = document.getElementById('lang-toggle');
+  if (langBtn) langBtn.addEventListener('click', () => toggleLang());
   updateHeaderStatus();
 }
 
@@ -37,7 +44,8 @@ function updateHeaderStatus() {
   if (!el) return;
   const info = modeInfo();
   el.className = 'header-status ' + (info.live ? 'live' : 'demo');
-  el.innerHTML = `<i></i><span>${info.live ? '高德算路' : '演示模式'}</span>`;
+  el.innerHTML = `<i></i><span>${info.short}</span>`;
+  el.setAttribute('title', info.label);
 }
 
 function parseHash() {
@@ -57,6 +65,13 @@ function parseHash() {
 }
 
 function setTitle(name, extra) {
+  if (isEn()) {
+    if (name === 'results') document.title = 'Route options · CityTrip';
+    else if (name === 'detail') document.title = 'Route details · CityTrip';
+    else if (name === 'method') document.title = `${extra === 'time' ? 'How time is estimated' : 'How routes are scored'} · CityTrip`;
+    else document.title = 'CityTrip · Xiamen loop planner';
+    return;
+  }
   const base = '漫游志 CityTrip';
   if (name === 'results') document.title = `方案候选 · ${base}`;
   else if (name === 'detail') document.title = `方案详情 · ${base}`;
@@ -71,11 +86,11 @@ function showFatalError(err) {
     <main class="page results-page">
       <div class="card empty-card error-card">
         <span class="empty-mark">${icon('refresh', 28)}</span>
-        <h3>页面加载出了点问题</h3>
-        <p>${String((err && err.message) || err || '未知错误').replace(/</g, '&lt;')}</p>
+        <h3>${L('页面加载出了点问题', 'Something went wrong while loading')}</h3>
+        <p>${String((err && err.message) || err || L('未知错误', 'Unknown error')).replace(/</g, '&lt;')}</p>
         <div class="empty-actions">
-          <button type="button" class="btn btn-primary" id="fatal-reload">${icon('refresh', 16)} 重新加载</button>
-          <a class="btn btn-ghost" href="#/">回首页</a>
+          <button type="button" class="btn btn-primary" id="fatal-reload">${icon('refresh', 16)} ${L('重新加载', 'Reload')}</button>
+          <a class="btn btn-ghost" href="#/">${L('回首页', 'Back to home')}</a>
         </div>
       </div>
     </main>`;
@@ -115,6 +130,9 @@ function onRoute() {
 }
 
 async function boot() {
+  applyHtmlLang();
+  const bootText = document.getElementById('boot-text');
+  if (bootText) bootText.textContent = L('正在准备这座城市的路线…', 'Preparing routes for this city…');
   // 先读取 Worker 配置（不阻塞太久；失败自动演示模式），再渲染页面
   try {
     await amap.initAmapRuntime();
