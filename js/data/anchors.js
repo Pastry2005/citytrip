@@ -99,6 +99,6 @@ export const CITY = {
   tagCount: TAGS.length,
   demoCountHint: `内测版：${START_OPTION_COUNT} 个快捷地点，也可地图选点`,
   searchEmptyHint: `演示模式尚未收录这个地址：点「地图选点」可选任意位置，或从 ${START_OPTION_COUNT} 个精选地点里选；高德服务开启后还能按地址联想。`,
-  coverageText: `${city.regionLabel || city.name} ${ANCHORS.length} 个编辑精选落脚点，全部可当起点；另有 ${START_SUGGESTIONS.length} 个常用起点；起终点单程模式尚未开放。`,
-  catalogText: `${city.name}精选地点`
+  coverageText: `${city.regionLabel || city.name} ${ANCHORS.length} 个内置保底候选点，覆盖岛内外六区；正常会优先拉取你周边的真实 POI，接口不可用时才回退到这批保底点。`,
+  catalogText: `${city.name}内置候选点`
 };

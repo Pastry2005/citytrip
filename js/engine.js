@@ -1,5 +1,5 @@
 /**
- * 路线推荐引擎：落脚点组合 + 分段交通 + 推荐分排序（纯 JS）
+ * 路线推荐引擎：候选点组合 + 分段交通 + 推荐分排序（纯 JS）
  * 时间与距离先用几何模型生成候选；高德模式由 planner.js 用高德算路结果复核/替换。
  */
 import {
@@ -100,9 +100,11 @@ export function routeScoreParts(anchors, legs, family, travel, T, tags, matchedT
   return { score, parts };
 }
 
-export function generatePool(startInput, T, tags, pref) {
+export function generatePool(startInput, T, tags, pref, candidates) {
   const start = Object.assign(withXY(startInput), { name: startInput.name, isStart: true });
-  const allScored = ANCHORS.map(a => {
+  const source = Array.isArray(candidates) && candidates.length ? candidates : ANCHORS;
+  const allScored = source.map(raw => {
+    const a = withXY(raw);
     const d = straightKm(start, a);
     const hits = a.tags.filter(t => tags.includes(t));
     return Object.assign({}, a, { _d: d, _hits: hits, _rel: relevance(a, tags, start) });
@@ -329,7 +331,7 @@ export function resolveStart(raw) {
   };
 }
 
-/** 演示模式下的本地搜索：只返回精选起点与落脚点 */
+/** 演示模式下的本地搜索：只返回常用起点与内置候选点 */
 export function searchLocalPlaces(keyword, limit = 6) {
   const q = String(keyword || '').replace(/\s+/g, '');
   if (!q) return [];
