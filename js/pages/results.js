@@ -4,6 +4,7 @@ import { PREF_OPTIONS } from '../constants.js';
 import * as store from '../store.js';
 import * as view from '../view.js';
 import * as planner from '../planner.js';
+import * as places from '../places.js';
 import * as amap from '../amap.js';
 import { esc, icon, toast, modeInfo } from '../ui.js';
 
@@ -16,14 +17,17 @@ export function renderResults(root) {
   let loadingMore = false;
   let error = '';
   let startedFresh = false;
+  let preparingCandidates = false;
   let savedScroll = 0;
 
   const pending = store.consumePending();
   if (pending) {
     store.clearPlanSnapshot();
     try { sessionStorage.removeItem(SCROLL_KEY); } catch (e) { /* ignore */ }
+    // 先用内置保底点占位；紧接着异步换成高德周边真实 POI（失败时保持内置点）
     session = planner.createPlanSession(pending);
     startedFresh = true;
+    preparingCandidates = true;
   } else {
     const snap = store.loadPlanSnapshot();
     if (!snap || !Array.isArray(snap.routes) || !snap.routes.length) {
@@ -43,6 +47,15 @@ export function renderResults(root) {
 
   function liveFailed() {
     return session.live && session.routes.length > 0 && !session.routes.some(r => r.dataSource === 'amap');
+  }
+
+  function candidatePillHtml() {
+    const ci = session.candidateInfo;
+    if (preparingCandidates) return `<span class="summary-pill">${icon('locate', 14)} 周边地点加载中</span>`;
+    if (!ci) return '';
+    if (ci.source === 'amap') return `<span class="summary-pill">${icon('locate', 14)} 周边 ${ci.count} 个高德地点</span>`;
+    if (ci.source === 'cache') return `<span class="summary-pill">${icon('locate', 14)} 缓存 ${ci.count} 个周边地点</span>`;
+    return `<span class="summary-pill">${icon('route', 14)} 内置保底点 ${ci.count} 个</span>`;
   }
 
   function summaryTagsText() {
@@ -72,7 +85,7 @@ export function renderResults(root) {
       </div>
       <div class="route-metrics">
         <div class="metric-cell"><span class="metric-label">纯移动</span><strong>${esc(v.durationText)}</strong></div>
-        <div class="metric-cell"><span class="metric-label">距离 / 落脚点</span><strong>${esc(v.kmText)}</strong><span class="metric-sub">${esc(v.stopsText)}</span></div>
+        <div class="metric-cell"><span class="metric-label">距离 / 候选点</span><strong>${esc(v.kmText)}</strong><span class="metric-sub">${esc(v.stopsText)}</span></div>
         <div class="metric-cell"><span class="metric-label">方式</span><strong>${esc(v.familyShort)}</strong><span class="metric-sub${v.over ? ' over' : ''}">${esc(v.slackText)}</span></div>
       </div>
       <div class="route-card-foot">
@@ -85,7 +98,7 @@ export function renderResults(root) {
     const info = modeInfo();
     if (loading) {
       return `<section class="status-banner status-${session.live ? 'live' : 'demo'}" aria-live="polite">
-        <div class="status-main"><span class="status-dot"></span><div><strong>${session.live ? '正在用高德逐段算路…' : '正在按均速公式生成候选…'}</strong><p>${session.live ? '首批 5 条需要逐段向高德确认路线和用时，通常几秒；之后的候选会复用已算过的路段。' : '先筛选落脚点组合，再算每段用时；首批 5 条马上出来。'}</p></div></div>
+        <div class="status-main"><span class="status-dot"></span><div><strong>${preparingCandidates ? '正在拉取你周边的真实地点…' : (session.live ? '正在用高德逐段算路…' : '正在按均速公式生成候选…')}</strong><p>${preparingCandidates ? '先向高德周边搜索取回候选点，再逐段确认路线；如果高德暂时不可用，会自动回退到覆盖全市的内置保底点。' : (session.live ? '首批 5 条需要逐段向高德确认路线和用时，通常几秒；之后的候选会复用已算过的路段。' : '先筛选候选点组合，再算每段用时；首批 5 条马上出来。')}</p></div></div>
       </section>`;
     }
     if (liveFailed()) {
@@ -94,13 +107,17 @@ export function renderResults(root) {
       </section>`;
     }
     if (info.live) {
+      const ci = session.candidateInfo;
+      const candText = ci && ci.source === 'amap' ? `候选点取你周边 ${ci.count} 个高德真实地点。`
+        : ci && ci.source === 'cache' ? `高德周边暂时不可用，候选点暂用本机缓存的 ${ci.count} 个地点。`
+          : ci && ci.source === 'builtin' ? '高德周边暂时不可用，候选点暂用覆盖全市的内置保底点。' : '';
       return `<section class="status-banner status-live">
-        <div class="status-main"><span class="status-dot"></span><div><strong>高德算路已开启</strong><p>每段用时取自高德路线规划返回的 duration；个别分段失败时回退估算，并在卡片和账本里标注「含估算用时」。</p></div></div>
+        <div class="status-main"><span class="status-dot"></span><div><strong>高德算路已开启</strong><p>${candText}每段用时取自高德路线规划返回的 duration；个别分段失败时回退估算，并在卡片和账本里标注「含估算用时」。</p></div></div>
         <a class="status-link" href="#/method/time">看口径 ${icon('arrowRight', 15)}</a>
       </section>`;
     }
     return `<section class="status-banner status-demo">
-      <div class="status-main"><span class="status-dot"></span><div><strong>演示模式</strong><p>这一轮路线按均速公式估算，地图曲线的路线形状仅为示意；配置好高德服务后会自动切换为真实算路。</p></div></div>
+      <div class="status-main"><span class="status-dot"></span><div><strong>演示模式</strong><p>这一轮路线按均速公式估算，候选点使用覆盖厦门全市的内置保底点，地图曲线的路线形状仅为示意；配置好高德服务后会自动切换为真实算路与周边搜索。</p></div></div>
       <a class="status-link" href="#/method/time">看口径 ${icon('arrowRight', 15)}</a>
     </section>`;
   }
@@ -110,7 +127,7 @@ export function renderResults(root) {
       <span class="spinner big"></span>
       <div>
         <h3>正在拼出第一圈…</h3>
-        <p>${session.live ? '高德正在逐段确认路线与用时，首批 5 条通常几秒；网络慢时最多等十几秒。' : '正在筛选附近的落脚点组合，首批 5 条马上出来。'}</p>
+        <p>${preparingCandidates ? '先从高德拉取你周边的真实地点，再逐段确认路线与用时；通常几秒，网络慢时会自动回退内置保底点。' : (session.live ? '高德正在逐段确认路线与用时，首批 5 条通常几秒；网络慢时最多等十几秒。' : '正在筛选附近的候选点组合，首批 5 条马上出来。')}</p>
       </div>
     </div>`;
   }
@@ -119,7 +136,7 @@ export function renderResults(root) {
     return `<div class="card empty-card">
       <span class="empty-mark">${icon('route', 30)}</span>
       <h3>这一轮没有凑出刚好在预算内的环线</h3>
-      <p>预算只算纯移动时间；预算太短、标签太窄或起点附近落脚点不够时，可能会一条都凑不出来。可以试试：</p>
+      <p>预算只算纯移动时间；预算太短、标签太窄或起点附近候选点不够时，可能会一条都凑不出来。可以试试：</p>
       <ul class="empty-tips">
         <li>把时间预算放宽一档（比如 30 → 45 分钟）</li>
         <li>少选一两个很窄的标签，或把交通偏好改成「综合推荐」</li>
@@ -196,6 +213,7 @@ export function renderResults(root) {
         <span class="summary-pill">${icon('pin', 14)} ${esc(session.params.start.name)}</span>
         <span class="summary-pill">${icon('clock', 14)} ${session.params.budget} 分钟</span>
         <span class="summary-pill">${icon('route', 14)} 回到起点</span>
+        ${candidatePillHtml()}
         ${session.params.tags.length ? session.params.tags.map(t => `<span class="summary-pill">${esc(t)}</span>`).join('') : '<span class="summary-pill">不设标签</span>'}
       </div>
 
@@ -229,11 +247,15 @@ export function renderResults(root) {
         error = '';
         loading = true;
         if (!session || session.routes.length === 0) {
-          // 重试时如果候选池游标已经走完，重新开会话更稳
-          session = planner.createPlanSession(session ? session.params : store.getDraft());
+          const p = session ? session.params : store.getDraft();
+          preparingCandidates = true;
+          session = planner.createPlanSession(p);
+          render({ keepScroll: false });
+          prepareSession(p);
+        } else {
+          render({ keepScroll: false });
+          loadFirstBatch();
         }
-        render({ keepScroll: false });
-        loadFirstBatch();
       });
     }
   }
@@ -290,10 +312,30 @@ export function renderResults(root) {
     }
   }
 
+  async function prepareSession(params) {
+    try {
+      const loaded = await places.loadCandidates(params);
+      if (destroyed) return;
+      session = planner.createPlanSession(params, {
+        candidates: loaded.candidates,
+        candidateInfo: loaded.info
+      });
+    } catch (err) {
+      if (destroyed) return;
+      console.warn('[citytrip] 载入候选点失败，回退内置保底点：', err);
+      session = planner.createPlanSession(params);
+    }
+    preparingCandidates = false;
+    loading = true;
+    render({ keepScroll: false });
+    await loadFirstBatch();
+  }
+
   // 首次进入渲染
   if (loading) {
     render({ keepScroll: false });
-    loadFirstBatch();
+    if (preparingCandidates) prepareSession(pending);
+    else loadFirstBatch();
   } else {
     render({ keepScroll: false, restoreY: savedScroll });
     if (savedScroll) {
