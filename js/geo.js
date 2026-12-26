@@ -1,4 +1,5 @@
 /** 几何、时间估算与通用格式化（纯函数） */
+import { L } from './i18n.js';
 export const SPEED = { walk: 4.5, bike: 13, transit: 19 };
 export const DETOUR = { walk: 1.26, bike: 1.18, transit: 1.28 };
 export const BIKE_UNLOCK = 1.5;
@@ -41,8 +42,8 @@ export function legMinutes(straight, mode) {
 
 export function modeReason(straight, mode) {
   if (mode === 'walk') return '';
-  if (mode === 'bike') return straight < 0.30 ? '太近了，走路就好' : '';
-  if (mode === 'transit') return straight < 1.20 ? '距离太短，没有合适的公交' : '';
+  if (mode === 'bike') return straight < 0.30 ? L('太近了，走路就好', 'Too close — walking is best') : '';
+  if (mode === 'transit') return straight < 1.20 ? L('距离太短，没有合适的公交', 'Too short for a sensible bus ride') : '';
   return '';
 }
 

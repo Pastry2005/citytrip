@@ -1,7 +1,7 @@
 {
   "name": "漫游志 CityTrip",
   "short_name": "CityTrip",
-  "description": "厦门全市城市环线规划：选起点、定预算、挑偏好，优先拉取周边真实地点，生成能走回原点的小旅行。",
+  "description": "厦门全市城市环线规划（中 / EN）：选起点、定预算、挑偏好，优先拉取周边真实地点，生成能走回原点的小旅行。 / City loop planner for Xiamen: pick a start and budget, get real nearby places in a walkable loop.",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

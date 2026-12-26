@@ -2,7 +2,7 @@
  * 本地状态：草稿保存在 localStorage；本轮规划与会话保存在 sessionStorage
  * 这样刷新页面或从详情页返回时，已有方案不会丢，也不会泄露到服务器。
  */
-import { START_SUGGESTIONS, DEFAULT_TAGS, TAGS, inServiceArea } from './data/anchors.js';
+import { START_SUGGESTIONS, DEFAULT_TAGS, TAGS, inServiceArea, startName } from './data/anchors.js';
 import { BUDGET_VALUES, PREF_VALUES } from './constants.js';
 
 const DRAFT_KEY = 'citytrip:draft:v1';
@@ -10,14 +10,18 @@ const PENDING_KEY = 'citytrip:pending:v1';
 const PLAN_KEY = 'citytrip:plan:v1';
 
 function cloneStart(s) {
-  return { id: s.id, name: s.name, lng: Number(s.lng), lat: Number(s.lat) };
+  const out = { id: s.id, name: s.name, lng: Number(s.lng), lat: Number(s.lat) };
+  if (s.nameEn) out.nameEn = String(s.nameEn);
+  if (s.label) out.label = String(s.label);
+  if (s.labelEn) out.labelEn = String(s.labelEn);
+  return out;
 }
 
 function defaultDraft() {
   const s = START_SUGGESTIONS[0];
   return {
     start: cloneStart(s),
-    startText: s.name,
+    startText: startName(s),
     budget: 60,
     tags: DEFAULT_TAGS.slice(),
     pref: 'any'
@@ -30,7 +34,11 @@ function sanitizeStart(raw) {
   const lat = Number(raw.lat);
   const name = String(raw.name || '').trim();
   if (!name || !isFinite(lng) || !isFinite(lat)) return null;
-  return { id: String(raw.id || 'custom'), name, lng, lat };
+  const out = { id: String(raw.id || 'custom'), name, lng, lat };
+  if (raw.nameEn) out.nameEn = String(raw.nameEn).trim();
+  if (raw.label) out.label = String(raw.label).trim();
+  if (raw.labelEn) out.labelEn = String(raw.labelEn).trim();
+  return out;
 }
 
 function sanitizeDraft(raw) {
@@ -39,7 +47,12 @@ function sanitizeDraft(raw) {
   const start = sanitizeStart(raw.start);
   if (start && inServiceArea(start)) {
     base.start = start;
-    base.startText = String(raw.startText || start.name);
+    const rawText = String(raw.startText || '');
+    const rawStart = raw.start && typeof raw.start === 'object' ? raw.start : {};
+    const known = [raw.name, raw.nameEn, raw.label, raw.labelEn, rawStart.name, rawStart.nameEn, rawStart.label, rawStart.labelEn, start.name, start.nameEn]
+      .filter(Boolean).map(String);
+    // 起点没被手动改过时，随界面语言显示本地化名称；手动输入的文本保持原样
+    base.startText = (!rawText || known.includes(rawText)) ? startName(start) : rawText;
   }
   if (BUDGET_VALUES.includes(Number(raw.budget))) base.budget = Number(raw.budget);
   if (Array.isArray(raw.tags)) base.tags = raw.tags.filter(t => TAGS.includes(t)).slice(0, TAGS.length);
