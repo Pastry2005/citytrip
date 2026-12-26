@@ -4,6 +4,7 @@
  */
 import * as amap from './amap.js';
 import { MODE_COLOR, MODE_COLOR_SOFT } from './data/anchors.js';
+import { L } from './i18n.js';
 
 let amapScriptPromise = null;
 
@@ -111,14 +112,14 @@ function createFallbackRouteMap(container, opts, note) {
         + `</g>`;
     });
 
-    container.innerHTML = `<svg class="svg-map" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="路线示意地图">`
+    container.innerHTML = `<svg class="svg-map" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${L('路线示意地图', 'Illustrative route map')}">`
       + `<rect width="${W}" height="${H}" fill="#ebe3d4"/>`
       + `<ellipse cx="130" cy="90" rx="190" ry="110" fill="#dfe8df" opacity=".55"/>`
       + `<ellipse cx="690" cy="390" rx="230" ry="140" fill="#dfe8df" opacity=".45"/>`
       + `<path d="M0 365 C160 320 250 430 430 390 S690 330 820 380" fill="none" stroke="#cfdcd8" stroke-width="46" opacity=".45"/>`
       + gridLines.join('')
       + lines + pins
-      + `<g transform="translate(18 ${H - 20})"><rect x="0" y="-16" width="224" height="26" rx="13" fill="rgba(255,253,248,.86)"/><text x="12" y="1" font-size="12" fill="#6f776f" font-family="system-ui,-apple-system,'Microsoft YaHei',sans-serif">示意地图 · ${escText(note || '未加载高德底图')}</text></g>`
+      + `<g transform="translate(18 ${H - 20})"><rect x="0" y="-16" width="224" height="26" rx="13" fill="rgba(255,253,248,.86)"/><text x="12" y="1" font-size="12" fill="#6f776f" font-family="system-ui,-apple-system,'Microsoft YaHei',sans-serif">${L('示意地图', 'Illustrative map')} · ${escText(note || L('未加载高德底图', 'AMap map not loaded'))}</text></g>`
       + `</svg>`;
     container.classList.add('is-fallback');
   }
@@ -243,14 +244,14 @@ function createLiveRouteMap(container, AMap, opts) {
  */
 export async function createRouteMap(container, opts) {
   if (!amap.hasAmapMap()) {
-    return createFallbackRouteMap(container, opts, '演示模式');
+    return createFallbackRouteMap(container, opts, L('演示模式', 'Demo mode'));
   }
   try {
     const AMap = await loadAmapJs();
     return createLiveRouteMap(container, AMap, opts);
   } catch (err) {
     console.warn('[citytrip] 高德底图加载失败，改用示意地图：', err && err.message);
-    return createFallbackRouteMap(container, opts, '底图未加载');
+    return createFallbackRouteMap(container, opts, L('底图未加载', 'Map layer not loaded'));
   }
 }
 
@@ -270,7 +271,7 @@ export async function createPickerMap(container, initial) {
     if (!marker) {
       marker = new AMap.Marker({
         position: [Number(lng), Number(lat)],
-        content: '<div class="map-pin map-pin-start map-pin-picker">起</div>',
+        content: `<div class="map-pin map-pin-start map-pin-picker">${L('起', 'S')}</div>`,
         offset: new AMap.Pixel(-18, -18),
         zIndex: 120
       });
