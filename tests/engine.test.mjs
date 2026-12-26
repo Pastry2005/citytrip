@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { resolveStart, generatePool, calcDetail } from '../js/engine.js';
 import { ANCHORS, START_SUGGESTIONS, CITY } from '../js/data/anchors.js';
 import { PlanSession, buildAmapUrl, buildWaypointText } from '../js/planner.js';
+import { normalizePoi } from '../js/places.js';
 
-test('厦门数据包：33 个落脚点、35 个去重出发点', () => {
-  assert.equal(ANCHORS.length, 33);
-  assert.equal(CITY.startOptionCount, 35);
-  assert.equal(START_SUGGESTIONS.length, 6);
+test('厦门数据包：60 个覆盖全市的内置保底点、62 个去重出发点', () => {
+  assert.equal(ANCHORS.length, 60);
+  assert.equal(CITY.startOptionCount, 62);
+  assert.equal(START_SUGGESTIONS.length, 10);
   for (const a of ANCHORS) {
     assert.ok(Number.isFinite(a.lng) && Number.isFinite(a.lat), `${a.name} 坐标应为数字`);
     assert.ok(a.tags.length > 0, `${a.name} 至少有一个标签`);
@@ -81,6 +82,38 @@ test('高德 URI 与途经点文本包含完整坐标和闭环起终点', async 
   const text = buildWaypointText(route, route.params.start.name);
   assert.match(text, /漫游志 · CityTrip/);
   const lines = text.split('\n').filter(l => /^\d+\./.test(l));
-  assert.equal(lines.length, route.anchors.length + 2, '起点 + 落脚点 + 闭环点');
+  assert.equal(lines.length, route.anchors.length + 2, '起点 + 候选点 + 闭环点');
   assert.equal(lines[0].replace(/^\d+\.\s*/, ''), lines[lines.length - 1].replace(/^\d+\.\s*/, ''));
+});
+
+test('高德周边 POI：转成带标签、主题与热度的候选点', () => {
+  const p = normalizePoi({
+    id: 'B001',
+    name: '南湖公园',
+    location: '118.1066,24.478',
+    type: '风景名胜;公园广场;公园',
+    address: '思明区湖滨南路',
+    biz_ext: { rating: '4.6' }
+  }, 0);
+  assert.ok(p);
+  assert.equal(p.id, 'poi-B001');
+  assert.ok(p.tags.includes('公园绿地'));
+  assert.equal(p.heat, 92);
+  assert.equal(p.source, 'amap');
+  assert.ok(p.x !== undefined && p.y !== undefined);
+  assert.equal(normalizePoi({ name: '某停车场', location: '118.1,24.5' }, 1), null);
+  assert.equal(normalizePoi({ name: '无坐标点', location: '' }, 2), null);
+});
+
+test('动态候选点可以进入路线池，内置点不再是唯一来源', () => {
+  const { start } = resolveStart('集美学村');
+  const raw = [
+    { id: 'J001', name: '龙舟池', location: '118.1000,24.5680', type: '风景名胜;景点', biz_ext: { rating: '4.7' } },
+    { id: 'J002', name: '嘉庚公园', location: '118.1080,24.5680', type: '风景名胜;公园', biz_ext: { rating: '4.5' } },
+    { id: 'J003', name: '集美大社', location: '118.1000,24.5780', type: '风景名胜;景点', biz_ext: { rating: '4.4' } }
+  ];
+  const dynamic = raw.map((p, i) => normalizePoi(p, i)).filter(Boolean);
+  const pool = generatePool(start, 60, ['亲水岸线', '老城街巷'], 'walk', dynamic);
+  assert.ok(pool.length >= 1, '只有动态候选点时也能生成路线');
+  assert.ok(pool[0].anchors.every(a => a.source === 'amap'));
 });
