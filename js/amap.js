@@ -4,7 +4,7 @@
  * 所有高德请求都经 Cloudflare Worker 代理：
  * - /api/config：前端读取「高德服务是否已配置」和可公开的 JS API Key（Key 保存在 Worker 环境变量里，
  *   不写进公开仓库；真正需要保护的安全密钥 jscode 从不下发到前端）
- * - /api/amap/*：路线规划、输入提示、逆地理编码；Worker 自动附加 Web 服务 Key
+ * - /api/amap/*：路线规划、输入提示、逆地理编码、周边搜索；Worker 自动附加 Web 服务 Key
  * - 地图 JS API 通过 window._AMapSecurityConfig.serviceHost 指向 Worker，由 Worker 附加 jscode
  */
 import { APP_CONFIG } from './config.js';
@@ -235,6 +235,22 @@ export async function reverseGeocode(lng, lat) {
   };
 }
 
+/** 周边搜索：以起点为中心拉取真实 POI（由 Worker 代理并缓存） */
+export async function searchAround(lng, lat, opts = {}) {
+  if (!hasAmapService()) throw new Error('NO_AMAP_SERVICE');
+  const radius = Math.max(500, Math.min(10000, Math.round(Number(opts.radius) || 3000)));
+  const data = await callApi('/v3/place/around', {
+    location: `${Number(lng).toFixed(6)},${Number(lat).toFixed(6)}`,
+    types: opts.types || '110000',
+    radius,
+    offset: 25,
+    page: 1,
+    extensions: 'all',
+    sortrule: 'weight'
+  }, 8000);
+  return Array.isArray(data && data.pois) ? data.pois : [];
+}
+
 /* ---------- 路线解析 ---------- */
 function appendPolyline(out, str) {
   if (!str) return out;
@@ -270,7 +286,8 @@ export function parsePathResult(data) {
     distanceKm = meters / 1000;
   }
   if (!isFinite(seconds) || seconds <= 0) {
-    seconds = (path.steps || []).reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
+    const steps = path.steps || [];
+    seconds = steps.reduce((sum, st) => sum + (Number(st.duration) || 0), 0);
   }
   if (!isFinite(distanceKm) || distanceKm <= 0 || !isFinite(seconds) || seconds <= 0) {
     throw new Error('AMAP_BAD_PATH');
