@@ -8,6 +8,7 @@
  * - 地图 JS API 通过 window._AMapSecurityConfig.serviceHost 指向 Worker，由 Worker 附加 jscode
  */
 import { APP_CONFIG } from './config.js';
+import { L } from './i18n.js';
 import { CITY } from './data/anchors.js';
 
 const REQUEST_TIMEOUT = 10000;
@@ -238,7 +239,7 @@ export async function reverseGeocode(lng, lat) {
     const pois = rg.pois;
     if (Array.isArray(pois) && pois.length && pois[0].name) name = pois[0].name;
   } catch (e) { /* extensions=base 不一定有 pois */ }
-  if (!name) name = street || township || rg.formatted_address || '地图选点';
+  if (!name) name = street || township || rg.formatted_address || L('地图选点', 'Map pin');
   return {
     name: String(name).trim(),
     address: String(rg.formatted_address || '').trim()

@@ -1,16 +1,26 @@
-/** 视图模型：把路线对象转成页面可直接渲染的字段 */
+/** 视图模型：把路线对象转成页面可直接渲染的字段（按当前语言输出展示文案） */
 import {
-  TAGS, TAG_COLORS, START_SUGGESTIONS, ANCHORS, FAMILY, MODE_LABEL, MODE_COLOR,
-  CITY
+  TAGS, TAG_COLORS, START_SUGGESTIONS, ANCHORS, FAMILY, MODE_COLOR,
+  CITY, tagLabel, anchorName, anchorFull, anchorDesc, startName, startLabel,
+  modeLabel, familyShort, themeName
 } from './data/anchors.js';
 import { DATA_META } from './config.js';
 import { SCORE_DIMENSIONS } from './constants.js';
 import * as geo from './geo.js';
 import * as engine from './engine.js';
 import * as planner from './planner.js';
+import { L, isEn, plural } from './i18n.js';
+
+function minUnit(n) {
+  return L(`${n} 分钟`, `${n} min`);
+}
+function displayName(p) {
+  if (!p) return '';
+  return p.full ? anchorFull(p) : startName(p);
+}
 
 export function tagChip(name) {
-  return { name, color: TAG_COLORS[name] || '#6f776f' };
+  return { name: tagLabel(name), key: name, color: TAG_COLORS[name] || '#6f776f' };
 }
 
 export function tagOptionsVM(selected) {
@@ -19,6 +29,7 @@ export function tagOptionsVM(selected) {
     const on = selected.includes(t);
     return {
       name: t,
+      label: tagLabel(t),
       color,
       selected: on,
       style: on ? `background:${color};border-color:${color};color:#fffdf8;` : ''
@@ -28,7 +39,15 @@ export function tagOptionsVM(selected) {
 
 export function startOptionsVM() {
   return START_SUGGESTIONS.map(s => ({
-    id: s.id, label: s.label, name: s.name, lng: s.lng, lat: s.lat
+    id: s.id,
+    label: startLabel(s),
+    name: startName(s),
+    nameZh: s.name,
+    nameEn: s.nameEn || s.name,
+    labelZh: s.label || s.name,
+    labelEn: s.labelEn || s.nameEn || s.label || s.name,
+    lng: s.lng,
+    lat: s.lat
   }));
 }
 
@@ -44,10 +63,14 @@ export function startCatalogVM() {
       id: s.id,
       refId: s.id,
       source: 'start',
-      name: s.name,
-      label: s.label,
-      meta: '常用起点',
-      keys: (s.keys || []).concat(s.label, s.name),
+      name: startName(s),
+      nameZh: s.name,
+      nameEn: s.nameEn || s.name,
+      label: startLabel(s),
+      labelZh: s.label || s.name,
+      labelEn: s.labelEn || s.nameEn || s.label || s.name,
+      meta: L('常用起点', 'Quick start'),
+      keys: (s.keys || []).concat(s.label || '', s.name || '', s.labelEn || '', s.nameEn || ''),
       lng: s.lng,
       lat: s.lat
     };
@@ -57,10 +80,14 @@ export function startCatalogVM() {
     id: a.id,
     refId: a.id,
     source: 'anchor',
-    name: a.full || a.name,
-    label: a.name,
-    meta: '内置候选点 · ' + a.tags.join(' / '),
-    keys: [a.name, a.full || '', ...(a.tags || [])],
+    name: anchorFull(a),
+    nameZh: a.full || a.name,
+    nameEn: a.fullEn || a.nameEn || a.full || a.name,
+    label: anchorName(a),
+    labelZh: a.name,
+    labelEn: a.nameEn || a.name,
+    meta: L('内置候选点 · ' + a.tags.map(tagLabel).join(' / '), 'Built-in stop · ' + a.tags.map(tagLabel).join(' / ')),
+    keys: [a.name, a.full || '', a.nameEn || '', a.fullEn || '', ...(a.tags || []), ...(a.tags || []).map(tagLabel)],
     lng: a.lng,
     lat: a.lat
   }));
@@ -78,10 +105,16 @@ export function cityVM() {
 
 export function fmtDuration(min) {
   const v = Math.max(0, Math.round(min));
-  if (v < 60) return v + ' 分钟';
+  if (!isEn()) {
+    if (v < 60) return v + ' 分钟';
+    const h = Math.floor(v / 60);
+    const m = v % 60;
+    return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+  }
+  if (v < 60) return v + ' min';
   const h = Math.floor(v / 60);
   const m = v % 60;
-  return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
+  return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 export function scorePartsVM(route) {
@@ -102,12 +135,21 @@ export function scorePartsVM(route) {
 
 function sourceNote(route) {
   if (route.dataSource === 'amap') {
-    return '每段用时取自高德路线规划返回的 duration（秒），四舍五入后逐段相加；不含停留时间。';
+    return L(
+      '每段用时取自高德路线规划返回的 duration（秒），四舍五入后逐段相加；不含停留时间。',
+      'Each leg\'s duration comes from AMap route planning (in seconds), rounded and summed; dwell time is not included.'
+    );
   }
   if (route.dataSource === 'mock') {
-    return '演示模式：按「直线距离 × 绕行系数 ÷ 均速」估算，未调用高德；地图上的曲线是示意路线，不代表真实路网。';
+    return L(
+      '演示模式：按「直线距离 × 绕行系数 ÷ 均速」估算，未调用高德；地图上的曲线是示意路线，不代表真实路网。',
+      'Demo mode: estimated as straight-line distance × detour factor ÷ average speed, without calling AMap. The curves on the map are illustrative, not real roads.'
+    );
   }
-  return '部分或全部路段的高德算路未返回，已回退到均速估算；用时以高德页面为准。';
+  return L(
+    '部分或全部路段的高德算路未返回，已回退到均速估算；用时以高德页面为准。',
+    'AMap routing did not return for some or all legs, so those fell back to the average-speed estimate; rely on AMap for actual times.'
+  );
 }
 
 export function cardVM(r, indexInAll) {
@@ -117,25 +159,27 @@ export function cardVM(r, indexInAll) {
     uid: r.uid,
     rank: r.rank,
     isTop: indexInAll === 0,
-    title: r.title,
-    desc: r.desc,
+    title: L(r.title, r.titleEn || r.title),
+    desc: L(r.desc, r.descEn || r.desc),
     score: r.score,
     scoreParts: scorePartsVM(r),
     travelMin: r.travelMin,
     durationText: fmtDuration(r.travelMin),
     kmText: geo.fmtKm(r.totalKm),
-    stopsText: `${r.anchors.length} 个候选点`,
-    familyShort: FAMILY[r.family].short,
+    stopsText: L(`${r.anchors.length} 个候选点`, plural(r.anchors.length, 'stop', 'stops')),
+    familyShort: familyShort(r.family),
     familyCls: FAMILY[r.family].cls,
     matchedTags: tags,
     hasTags: tags.length > 0,
     over,
-    overShort: over ? '超预算' : '',
-    slackText: over ? `超出预算 ${-r.slack} 分钟` : `余 ${r.slack} 分钟可停留`,
+    overShort: over ? L('超预算', 'Over budget') : '',
+    slackText: over
+      ? L(`超出预算 ${-r.slack} 分钟`, `Over budget by ${-r.slack} min`)
+      : L(`余 ${r.slack} 分钟可停留`, `${r.slack} min left to linger`),
     adjusted: !!r.adjusted,
-    sourceShort: r.dataSource === 'amap' ? '高德算路'
-      : r.dataSource === 'mock' ? '演示模式'
-        : '含估算用时',
+    sourceShort: r.dataSource === 'amap' ? L('高德算路', 'AMap routing')
+      : r.dataSource === 'mock' ? L('演示模式', 'Demo mode')
+        : L('含估算用时', 'Includes estimates'),
     sourceKind: r.dataSource === 'amap' ? 'amap' : r.dataSource === 'mock' ? 'mock' : 'mixed'
   };
 }
@@ -146,10 +190,10 @@ export function markersOf(route) {
     id: 0,
     lng: start.lng,
     lat: start.lat,
-    label: '起',
-    title: '起点 / 终点',
-    name: start.name,
-    desc: '从这里出发，最后回到这里。'
+    label: L('起', 'S'),
+    title: L('起点 / 终点', 'Start / Finish'),
+    name: startName(start),
+    desc: L('从这里出发，最后回到这里。', 'Start here and come back to the same spot.')
   }];
   route.anchors.forEach((a, i) => {
     list.push({
@@ -157,9 +201,9 @@ export function markersOf(route) {
       lng: a.lng,
       lat: a.lat,
       label: String(i + 1),
-      title: `第 ${i + 1} 站`,
-      name: a.full || a.name,
-      desc: a.desc || ''
+      title: L(`第 ${i + 1} 站`, `Stop ${i + 1}`),
+      name: anchorFull(a),
+      desc: anchorDesc(a)
     });
   });
   return list;
@@ -184,8 +228,8 @@ export function mapViewport(route) {
 export function stopsVM(route) {
   return route.anchors.map((a, i) => ({
     n: i + 1,
-    name: a.full || a.name,
-    desc: a.desc || '',
+    name: anchorFull(a),
+    desc: anchorDesc(a),
     heat: a.heat,
     tags: a.tags.map(tagChip)
   }));
@@ -206,7 +250,7 @@ export function detailVM(route, ui = {}) {
       const reason = geo.modeReason(l.straightKm, m);
       return {
         mode: m,
-        label: MODE_LABEL[m],
+        label: modeLabel(m),
         active: m === l.mode,
         disabled: !allowed,
         reason: reason || '',
@@ -216,28 +260,31 @@ export function detailVM(route, ui = {}) {
     return {
       i,
       n: i + 1,
-      fromName: l.from.full || l.from.name,
-      toName: l.to.full || l.to.name,
+      fromName: displayName(l.from),
+      toName: displayName(l.to),
       mode: l.mode,
-      modeLabel: MODE_LABEL[l.mode],
+      modeLabel: modeLabel(l.mode),
       modeColor: MODE_COLOR[l.mode],
       minutes: l._min,
-      durationText: l._min + ' 分钟',
+      durationText: minUnit(l._min),
       kmText: geo.fmtKm(l._km),
       straightKm: l.straightKm,
       isRec: l.mode === l.recMode,
-      recModeLabel: MODE_LABEL[l.recMode],
+      recModeLabel: modeLabel(l.recMode),
       expanded: expandedIdx === i,
       switching: switchingIdx === i,
       options,
-      transitText: (l.transitLines && l.transitLines.length) ? '高德公交方案：' + l.transitLines.join(' / ') : '',
-      sourceLabel: l.source === 'amap' ? '高德算路' : (l.source === 'mock' ? '演示估算' : '均速估算')
+      transitText: (l.transitLines && l.transitLines.length)
+        ? L('高德公交方案：', 'AMap transit plan: ') + l.transitLines.join(' / ')
+        : '',
+      sourceLabel: l.source === 'amap' ? L('高德算路', 'AMap routing')
+        : (l.source === 'mock' ? L('演示估算', 'Demo estimate') : L('均速估算', 'Avg-speed estimate'))
     };
   });
 
   const rows = geo.MODES.map(m => ({
     mode: m,
-    label: MODE_LABEL[m],
+    label: modeLabel(m),
     color: MODE_COLOR[m],
     minutes: t[m],
     durationText: fmtDuration(t[m]),
@@ -251,7 +298,10 @@ export function detailVM(route, ui = {}) {
     mode: x.mode,
     label: x.label,
     save: x.save,
-    saveText: `预计省 ${x.save} 分钟，总耗时回落到 ${Math.max(0, x.after)} 分钟`
+    saveText: L(
+      `预计省 ${x.save} 分钟，总耗时回落到 ${Math.max(0, x.after)} 分钟`,
+      `Est. save ${x.save} min, total falls back to ${Math.max(0, x.after)} min`
+    )
   })) : [];
 
   const stopCount = route.anchors.length + 2;
@@ -259,16 +309,16 @@ export function detailVM(route, ui = {}) {
   return {
     uid: route.uid,
     rank: route.rank,
-    rankText: route.rank === 1 ? '当前首选' : `第 ${route.rank} 条方案`,
-    title: route.title,
-    desc: route.desc,
+    rankText: route.rank === 1 ? L('当前首选', 'Top pick') : L(`第 ${route.rank} 条方案`, `Option #${route.rank}`),
+    title: L(route.title, route.titleEn || route.title),
+    desc: L(route.desc, route.descEn || route.desc),
     score: route.score,
     scoreParts: scorePartsVM(route),
     adjusted: !!route.adjusted,
     budget: route.budget,
-    budgetText: `${route.budget} 分钟`,
-    familyShort: FAMILY[route.family].short,
-    startName: route.params.start.name,
+    budgetText: minUnit(route.budget),
+    familyShort: familyShort(route.family),
+    startName: startName(route.params.start),
     tags: (route.matchedTags || []).map(tagChip),
     hasTags: (route.matchedTags || []).length > 0,
     mapViewport: mapViewport(route),
@@ -276,27 +326,27 @@ export function detailVM(route, ui = {}) {
     activeMarker,
     hasActiveMarker: !!activeMarker,
     sourceKind: route.dataSource === 'amap' ? 'amap' : route.dataSource === 'mock' ? 'mock' : 'mixed',
-    sourceBadge: route.dataSource === 'amap' ? '高德路线规划'
-      : route.dataSource === 'mock' ? '演示模式 · 示意路线' : '含估算用时',
+    sourceBadge: route.dataSource === 'amap' ? L('高德路线规划', 'AMap routing')
+      : route.dataSource === 'mock' ? L('演示模式 · 示意路线', 'Demo mode · illustrative routes') : L('含估算用时', 'Includes estimated time'),
     mapNote: route.dataSource === 'amap'
-      ? '折线是高德路线规划返回的每段路线形状；点下方分段可以改交通方式，改完会重新请高德算路。'
+      ? L('折线是高德路线规划返回的每段路线形状；点下方分段可以改交通方式，改完会重新请高德算路。', 'The polylines show each leg\'s shape returned by AMap. Tap a leg below to change its mode and AMap will re-route it.')
       : route.dataSource === 'mock'
-        ? '未接入高德服务：曲线是按每段起终点生成的示意形状，用来读顺序和位置，不是真实路网。'
-        : '部分路段的路线形状来自高德，缺失或超时的分段用起终点连线代替并标注。',
+        ? L('未接入高德服务：曲线是按每段起终点生成的示意形状，用来读顺序和位置，不是真实路网。', 'AMap is not connected: the curves are illustrative shapes drawn between each leg\'s endpoints to show order and position — not real roads.')
+        : L('部分路段的路线形状来自高德，缺失或超时的分段用起终点连线代替并标注。', 'Some legs use AMap shapes; missing or timed-out legs are drawn as straight lines between endpoints and marked as estimates.'),
     ledger: {
       travel: t.travel,
       travelText: fmtDuration(t.travel),
       travelMin: t.travel,
-      budgetText: `${route.budget} 分钟`,
+      budgetText: minUnit(route.budget),
       totalKmText: geo.fmtKm(t.totalKm),
       over: t.over,
       slack: t.slack,
       slackText: t.over
-        ? `超出预算 ${-t.slack} 分钟`
-        : `预算内还剩 ${t.slack} 分钟`,
+        ? L(`超出预算 ${-t.slack} 分钟`, `Over budget by ${-t.slack} min`)
+        : L(`预算内还剩 ${t.slack} 分钟`, `${t.slack} min of budget left`),
       slackHint: t.over
-        ? '改慢了导致超预算：看下方补救建议，或回上一页放宽预算。'
-        : `预算减去纯移动，剩下的 ${t.slack} 分钟全归你：停多久、在哪停，自己定。`,
+        ? L('改慢了导致超预算：看下方补救建议，或回上一页放宽预算。', 'Switching to a slower mode pushed you over budget: try a remedy below, or go back and raise the budget.')
+        : L(`预算减去纯移动，剩下的 ${t.slack} 分钟全归你：停多久、在哪停，自己定。`, `Budget minus pure travel leaves ${t.slack} min for you: how long to linger and where is entirely your call.`),
       rows,
       sourceLabel: planner.sourceLabel(route),
       sourceKind: route.dataSource === 'amap' ? 'amap' : route.dataSource === 'mock' ? 'mock' : 'mixed',
@@ -307,8 +357,10 @@ export function detailVM(route, ui = {}) {
     remedies,
     stops: stopsVM(route),
     stopCount,
-    stopCountText: `${stopCount} 个点（含起终点）`,
+    stopCountText: L(`${stopCount} 个点（含起终点）`, `${stopCount} points (incl. start/finish)`),
     edition: DATA_META.edition,
     heatLabel: DATA_META.heatLabel
   };
 }
+
+export { themeName };
